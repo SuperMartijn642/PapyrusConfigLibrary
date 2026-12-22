@@ -1,12 +1,13 @@
 {
-  "required": true,
-  "minVersion": "${mixin_minimum_version}",
-  "package": "${mod_package}.${mixin_package}",
-  "compatibilityLevel": "${mixin_compatibility_level}",
-  "mixins": [],
-  "client": [],
-  "server": [],
-  "injectors": {
-    "defaultRequire": 1
-  }
+    "required": true,
+    "minVersion": "0.8",
+    "package": "com.supermartijn642.papyrus.forge.mixin",
+    "compatibilityLevel": "JAVA_21",
+    "mixins": [
+        "LevelStorageAccessMixin",
+        "ServerPacksSourceMixin"
+    ],
+    "injectors": {
+        "defaultRequire": 1
+    }
 }
