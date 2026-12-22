@@ -1,1 +1,4 @@
-accessWidener v1 named
+accessWidener v2 named
+
+# The command compares a command's source with the source of a player, see PapyrusCommand
+accessible field net/minecraft/commands/CommandSourceStack source Lnet/minecraft/commands/CommandSource;

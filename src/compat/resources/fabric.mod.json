@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "${compat_mod_id}",
+  "version": "${compat_mod_version}",
+
+  "name": "${compat_mod_name}",
+  "description": "${compat_mod_description}",
+  "authors": [
+    "SuperMartijn642"
+  ],
+  "contact": {
+    "homepage": "${mod_page}",
+    "sources": "${mod_sources}",
+    "issues": "${mod_issues}"
+  },
+
+  "license": "${mod_license}",
+
+  "environment": "*",
+
+  "depends": {
+    "fabricloader": "${fabric_loader_dependency}",
+    "minecraft": "${minecraft_dependency}",
+    "java": "${java_dependency}",
+    "${mod_id}": ">=${mod_version}"
+  }
+}
