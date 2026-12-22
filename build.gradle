@@ -1,3 +1,110 @@
+import groovy.json.JsonOutput
+
 plugins {
     id "com.supermartijn642.mod-dev.neoforge" version "1.1.0"
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation platform("org.junit:junit-bom:5.11.4")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+neoForge {
+    unitTest {
+        enable()
+        testedMod = mods.getByName("papyrus")
+    }
+}
+
+// The showcase config (every kind of value) for trying the config screens; only Papyrus's own runs build it
+neoForge {
+    runs {
+        configureEach {
+            systemProperty "papyrus.showcase", "true"
+        }
+    }
+}
+
+test {
+    useJUnitPlatform()
+    failOnNoDiscoveredTests = false
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The compatibility mod (Config Lib 1.1.x API on Papyrus): its own source set, its own mod jar, nested in Papyrus's jar.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The identifier the nested jar goes by in META-INF/jarjar/metadata.json: the coordinates 1.1.x is published under
+// (com.supermartijn642:supermartijn642configlib), so FML treats the nested jar and a 1.1.x copy as the same artifact.
+def compatJarJarGroup = project.property("maven_group")
+def compatJarJarArtifact = project.property("compat_mod_id")
+// A nested jar that is already newer is kept over this one by FML
+def compatJarJarRange = "[${project.property('compat_mod_version')},)"
+def compatJarFileName = "${project.property('compat_mod_id')}-${project.property('compat_mod_version')}.jar"
+
+sourceSets {
+    compat
+}
+
+neoForge {
+    addModdingDependenciesTo(sourceSets.compat)
+    mods {
+        "${project.property('compat_mod_id')}" {
+            sourceSet sourceSets.compat
+        }
+    }
+}
+
+dependencies {
+    // Papyrus's own classes (api, core and the loader code) are what the compatibility mod forwards to
+    compatImplementation sourceSets.main.output
+}
+
+// src/compat/resources/META-INF/neoforge.mods.toml is expanded by the mod dev plugin, which expands every gradle.properties
+// property into the toml of every processResources task (including processCompatResources), so it needs nothing here.
+
+// The mod jar of the compatibility mod: only com/supermartijn642/configlib/** and its own neoforge.mods.toml
+def compatJar = tasks.register("compatJar", Jar) {
+    group = "build"
+    description = "Builds the compatibility mod's jar, which is nested in the Papyrus jar."
+    archiveBaseName = project.property("compat_mod_id")
+    archiveVersion = project.property("compat_mod_version")
+    archiveClassifier = ""
+    from sourceSets.compat.output
+}
+
+// The jar-in-jar metadata. MDG's own jarJar configuration wants a published module and names its identifiers after
+// file hashes, so the file is written here.
+def compatJarJarMetadata = tasks.register("compatJarJarMetadata") {
+    def metadataFile = layout.buildDirectory.file("generated/compatNesting/META-INF/jarjar/metadata.json")
+    def json = JsonOutput.prettyPrint(JsonOutput.toJson([
+            jars: [[
+                           identifier: [group: compatJarJarGroup, artifact: compatJarJarArtifact],
+                           version   : [range: compatJarJarRange, artifactVersion: project.property("compat_mod_version")],
+                           path      : "META-INF/jarjar/" + compatJarFileName,
+                           isObfuscated: false
+                   ]]
+    ]))
+    inputs.property("json", json)
+    outputs.file(metadataFile)
+    doLast {
+        def file = metadataFile.get().asFile
+        file.parentFile.mkdirs()
+        file.text = json + "\n"
+    }
+}
+
+tasks.named("jar", Jar) {
+    dependsOn compatJar, compatJarJarMetadata
+    from(compatJar) {
+        into "META-INF/jarjar"
+    }
+    from(compatJarJarMetadata) {
+        into "META-INF/jarjar"
+    }
 }
