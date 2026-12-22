@@ -126,6 +126,9 @@ public class PapyrusCommand {
         // While a player joins or respawns, the player list doesn't have them yet
         if(source.getEntity() instanceof ServerPlayer player && player.commandSource() == source.source)
             return player;
+        // The game also tests commands with a source which has no server, such as while it reads data pack functions
+        if(source.getServer() == null)
+            return null;
         for(ServerPlayer player : source.getServer().getPlayerList().getPlayers()){
             if(player.commandSource() == source.source)
                 return player;
