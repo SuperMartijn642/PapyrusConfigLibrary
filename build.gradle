@@ -1,3 +1,115 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
 plugins {
     id "com.supermartijn642.mod-dev.forge" version "1.1.0"
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation platform("org.junit:junit-bom:5.11.4")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+// The showcase config (every kind of value) for trying the config screens; only Papyrus's own runs build it
+minecraft {
+    runs {
+        configureEach {
+            systemProperty "papyrus.showcase", "true"
+        }
+    }
+}
+
+test {
+    useJUnitPlatform()
+    failOnNoDiscoveredTests = false
+    // What the tests write, like the pictures of the screens, goes in the build folder
+    workingDir = layout.buildDirectory.dir("minecraft-junit").get().asFile
+    doFirst { workingDir.mkdirs() }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The compatibility mod (Config Lib 1.1.x API on Papyrus): its own source set, its own mod jar, nested in Papyrus's jar.
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The identifier the nested jar goes by in META-INF/jarjar/metadata.json: the coordinates 1.1.x is published under
+// (com.supermartijn642:supermartijn642configlib). FML matches a jar in the mods folder by its mod id instead, so a
+// 1.1.x copy there takes the place of the nested jar and Papyrus's dependency on a newer version stops the loading.
+def compatJarJarGroup = project.property("maven_group")
+def compatJarJarArtifact = project.property("compat_mod_id")
+// A nested jar that is already newer is kept over this one by FML
+def compatJarJarRange = "[${project.property('compat_mod_version')},)"
+def compatJarFileName = "${project.property('compat_mod_id')}-${project.property('compat_mod_version')}.jar"
+
+sourceSets {
+    compat
+}
+
+configurations {
+    compatImplementation.extendsFrom(implementation)
+}
+
+dependencies {
+    // Papyrus's own classes (api, core and the loader code) are what the compatibility mod forwards to
+    compatImplementation sourceSets.main.output
+    // For the dev runs: Forge makes a mod of every folder on the classpath
+    runtimeOnly sourceSets.compat.output
+}
+
+// src/compat/resources/META-INF/mods.toml is expanded by the mod dev plugin, which expands every gradle.properties
+// property into the toml of every processResources task (including processCompatResources), so it needs nothing here.
+
+// The mod jar of the compatibility mod: only com/supermartijn642/configlib/** and its own mods.toml
+def compatJar = tasks.register("compatJar", Jar) {
+    group = "build"
+    description = "Builds the compatibility mod's jar, which is nested in the Papyrus jar."
+    archiveBaseName = project.property("compat_mod_id")
+    archiveVersion = project.property("compat_mod_version")
+    archiveClassifier = ""
+    from sourceSets.compat.output
+}
+
+// The jar-in-jar metadata. The compatibility mod's jar isn't a published module, so the file is written here.
+def compatJarJarMetadata = tasks.register("compatJarJarMetadata") {
+    def metadataFile = layout.buildDirectory.file("generated/compatNesting/META-INF/jarjar/metadata.json")
+    def json = JsonOutput.prettyPrint(JsonOutput.toJson([
+            jars: [[
+                           identifier: [group: compatJarJarGroup, artifact: compatJarJarArtifact],
+                           version   : [range: compatJarJarRange, artifactVersion: project.property("compat_mod_version")],
+                           path      : "META-INF/jarjar/" + compatJarFileName,
+                           isObfuscated: false
+                   ]]
+    ]))
+    inputs.property("json", json)
+    outputs.file(metadataFile)
+    doLast {
+        def file = metadataFile.get().asFile
+        file.parentFile.mkdirs()
+        file.text = json + "\n"
+    }
+}
+
+// Below Minecraft 1.21.10 the mod dev plugin nests MixinExtras and writes META-INF/jarjar/metadata.json itself, so the
+// compatibility mod is added to that file
+tasks.matching { it.name == "jarJarMetadata" }.configureEach {
+    def compatMetadata = compatJarJarMetadata.map { it.outputs.files.singleFile }
+    inputs.file(compatMetadata)
+    doLast {
+        def slurper = new JsonSlurper()
+        def file = outputs.files.singleFile
+        def metadata = slurper.parse(file)
+        metadata.jars.addAll(slurper.parse(compatMetadata.get()).jars)
+        file.text = JsonOutput.prettyPrint(JsonOutput.toJson(metadata)) + "\n"
+    }
+}
+
+tasks.named("jar", Jar) {
+    dependsOn compatJar
+    from(compatJar) {
+        into "META-INF/jarjar"
+    }
 }
