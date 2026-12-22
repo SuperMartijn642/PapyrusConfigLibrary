@@ -1,0 +1,34 @@
+# The compatibility mod: the Config Library 1.1.x API, forwarded onto Papyrus. It is nested in Papyrus's jar.
+modLoader="javafml" #mandatory
+loaderVersion="${javafml_dependency}" #mandatory
+license="${mod_license}" #mandatory
+issueTrackerURL="${mod_issues}" #optional
+[[mods]] #mandatory
+modId="${compat_mod_id}" #mandatory
+version="${compat_mod_version}" #mandatory
+displayName="${compat_mod_name}" #mandatory
+displayURL="${mod_page}" #optional
+authors="SuperMartijn642" #optional
+description='''${compat_mod_description}'''
+# Optional on either side, like Papyrus
+displayTest="IGNORE_SERVER_VERSION" #optional
+[[dependencies.${compat_mod_id}]] #optional
+    modId="forge" #mandatory
+    mandatory=true #mandatory
+    versionRange="${forge_dependency}" #mandatory
+    ordering="NONE"
+    side="BOTH"
+[[dependencies.${compat_mod_id}]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="${minecraft_dependency}"
+    ordering="NONE"
+    side="BOTH"
+# Papyrus has to be loaded first: the compatibility mod builds its configs on it. Any Papyrus from the version this
+# compatibility mod ships with on.
+[[dependencies.${compat_mod_id}]]
+    modId="${mod_id}"
+    mandatory=true
+    versionRange="[${mod_version},)"
+    ordering="AFTER"
+    side="BOTH"
