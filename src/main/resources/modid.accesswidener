@@ -1,1 +1,4 @@
 classTweaker v1 official
+
+# The command compares a command's source with the source of a player, see PapyrusCommand
+accessible field net/minecraft/commands/CommandSourceStack source Lnet/minecraft/commands/CommandSource;
