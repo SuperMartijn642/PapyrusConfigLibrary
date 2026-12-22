@@ -1,0 +1,131 @@
+package com.supermartijn642.papyrus.core.screen.page;
+
+import com.supermartijn642.papyrus.api.Papyrus;
+import com.supermartijn642.papyrus.api.screen.CharInput;
+import com.supermartijn642.papyrus.api.screen.KeyInput;
+import com.supermartijn642.papyrus.api.screen.Keys;
+import com.supermartijn642.papyrus.api.screen.MouseInput;
+import com.supermartijn642.papyrus.core.ShowcaseTestBase;
+import com.supermartijn642.papyrus.core.screen.FakeDrawContext;
+import com.supermartijn642.papyrus.core.screen.FakeScreenPlatform;
+import com.supermartijn642.papyrus.core.screen.root.ScreenRoot;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Opens the whole config screen on a config with every kind of value and uses all of it, at every layout.
+ */
+public class ConfigScreenPageTest extends ShowcaseTestBase {
+
+    private static final int[][] SIZES = {{320, 240}, {427, 240}, {480, 270}, {640, 360}, {960, 540}, {1920, 1080}};
+
+    private final FakeScreenPlatform screenPlatform = new FakeScreenPlatform();
+    private long millis = 1000;
+
+    /**
+     * Draws a frame with the mouse at the position and returns its texts.
+     */
+    private List<String> render(ScreenRoot root, int[] size, int mouseX, int mouseY){
+        this.millis += 50;
+        FakeDrawContext context = new FakeDrawContext(this.screenPlatform.getText(), root.getClock(), size[0], size[1]);
+        root.tick();
+        root.render(context, mouseX, mouseY, 0, this.millis);
+        context.assertClosed();
+        return context.texts;
+    }
+
+    private static void press(ScreenRoot root, int key, int modifiers){
+        root.keyPressed(new KeyInput(key, 0, modifiers));
+    }
+
+    private void closeLayers(ScreenRoot root, int[] size){
+        // A dialog may ask something on closing, so this stops after a few tries
+        for(int i = 0; i < 5 && !root.getLayers().isEmpty(); i++){
+            press(root, Keys.ESCAPE, 0);
+            this.render(root, size, 0, 0);
+        }
+        assertTrue(root.getLayers().isEmpty(), "a dialog that Escape doesn't close");
+    }
+
+    @Test
+    public void opensForAModWithoutValues(){
+        for(int[] size : SIZES){
+            ScreenRoot root = ConfigScreenPage.createRoot("othermod", this.screenPlatform);
+            root.init(size[0], size[1]);
+            assertFalse(this.render(root, size, 0, 0).isEmpty());
+        }
+    }
+
+    @Test
+    public void rowsStayWhileTheirSectionSlidesShut(){
+        int[] size = {640, 360};
+        ScreenRoot root = ConfigScreenPage.createRoot(Papyrus.MODID, this.screenPlatform);
+        root.init(size[0], size[1]);
+        for(int i = 0; i < 10; i++)
+            this.render(root, size, 0, 0);
+        // The first section's header
+        MouseInput input = new MouseInput(250, 62, Keys.MOUSE_LEFT, 0);
+        assertTrue(this.render(root, size, 0, 0).contains("Enabled"));
+        root.mouseClicked(input, false);
+        root.mouseReleased(input);
+        assertTrue(this.render(root, size, 0, 0).contains("Enabled"), "the section slides shut");
+        for(int i = 0; i < 10; i++)
+            this.render(root, size, 0, 0);
+        assertFalse(this.render(root, size, 0, 0).contains("Enabled"), "the section is shut");
+        root.mouseClicked(input, false);
+        root.mouseReleased(input);
+        for(int i = 0; i < 10; i++)
+            this.render(root, size, 0, 0);
+        assertTrue(this.render(root, size, 0, 0).contains("Enabled"), "the section is open again");
+        root.removed();
+    }
+
+    @Test
+    public void everythingOnTheScreenWorksAtEverySize(){
+        for(int[] size : SIZES){
+            ScreenRoot root = ConfigScreenPage.createRoot(Papyrus.MODID, this.screenPlatform);
+            root.init(size[0], size[1]);
+            assertTrue(this.render(root, size, 0, 0).contains("Search"), "the toolbar is drawn");
+
+            // Every widget by keyboard: Tab to it, Enter, then close what opened
+            for(int i = 0; i < 150; i++){
+                press(root, Keys.TAB, 0);
+                press(root, Keys.ENTER, 0);
+                this.render(root, size, 0, 0);
+                this.closeLayers(root, size);
+            }
+
+            // The mouse over and on everything in view
+            for(int y = 4; y < size[1]; y += 12){
+                for(int x = 4; x < size[0]; x += 24){
+                    this.render(root, size, x, y);
+                    MouseInput input = new MouseInput(x, y, Keys.MOUSE_LEFT, 0);
+                    root.mouseClicked(input, false);
+                    root.mouseReleased(input);
+                    this.render(root, size, x, y);
+                    this.closeLayers(root, size);
+                }
+            }
+
+            // Scrolling and searching
+            root.mouseScrolled(size[0] / 2.0, size[1] / 2.0, 0, -20);
+            this.render(root, size, size[0] / 2, size[1] / 2);
+            press(root, Keys.F, Keys.MOD_CONTROL);
+            for(char character : "speed".toCharArray())
+                root.charTyped(new CharInput(character, 0));
+            assertFalse(this.render(root, size, 0, 0).isEmpty());
+            press(root, Keys.ESCAPE, 0);
+
+            // Resizing while open
+            for(int[] other : SIZES){
+                root.init(other[0], other[1]);
+                this.render(root, other, other[0] / 2, other[1] / 2);
+            }
+            root.removed();
+        }
+    }
+}
