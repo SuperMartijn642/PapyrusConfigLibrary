@@ -164,7 +164,7 @@ final class DetailsPane extends WidgetBase {
             y = note(pieces, text, Theme.ICON_INFO, Theme.tint(Theme.AMBER), reason, y, width, Theme.TEXT);
         Message locked = switch(edit.getEditability()){
             case LOCKED -> PageDialogs.text("locked", "Only the config file can change this");
-            case REMOTE -> PageDialogs.text("remote", "Set by the server");
+            case REMOTE -> RowText.setByServer(edit);
             case SERVER_ONLY -> PageDialogs.text("server_only.value", "Set on the server");
             default -> null;
         };
