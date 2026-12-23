@@ -18,6 +18,8 @@ import net.minecraft.commands.ServerPlayerSuggestionContext;
 import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permission;
@@ -113,8 +115,14 @@ public class PapyrusCommand {
         ServerPlayer player = getSender(source);
         RemoteActor actor = player == null ? new RemoteActor(null, RemoteProtocol.shorten(source.getTextName(), 100)) : new RemoteActor(player.getUUID(), player.getGameProfile().name());
         try{
-            for(Message line : action.run(modid, actor))
-                source.sendSuccess(() -> Messages.toComponent(line), false);
+            // One message, since remote consoles get separate messages without anything between them
+            MutableComponent answer = Component.empty();
+            for(Message line : action.run(modid, actor)){
+                if(!answer.getSiblings().isEmpty())
+                    answer.append("\n");
+                answer.append(Messages.toComponent(line));
+            }
+            source.sendSuccess(() -> answer, false);
             return 1;
         }catch(RemoteCommands.CommandProblem e){
             source.sendFailure(Messages.toComponent(e.getReason()));
