@@ -59,6 +59,7 @@
 
   "papyrus.edit.not_available": "Not available",
   "papyrus.edit.invalid": "Invalid value",
+  "papyrus.edit.file_unreadable": "Its config file has mistakes or can't be read",
   "papyrus.edit.with_defaults": "With the defaults for all worlds: %s",
   "papyrus.edit.side.client": "Client",
   "papyrus.edit.side.common": "Common",
