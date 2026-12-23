@@ -176,6 +176,13 @@ public final class ValueEdit<T> implements EditorContext<T> {
     }
 
     /**
+     * Whether the server the player is connected to sent this synced value. Servers without Papyrus or the mod don't.
+     */
+    public boolean isSentByServer(){
+        return this.value.getLayer(ValueLayer.SERVER) != null;
+    }
+
+    /**
      * The translated name key {@code config.<modid>.<path>}, falling back to the key turned into words.
      */
     @Override
