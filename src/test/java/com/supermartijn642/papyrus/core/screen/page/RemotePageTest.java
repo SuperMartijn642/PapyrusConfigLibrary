@@ -3,6 +3,7 @@ package com.supermartijn642.papyrus.core.screen.page;
 import com.supermartijn642.papyrus.api.ConfigSide;
 import com.supermartijn642.papyrus.api.ConfigValue;
 import com.supermartijn642.papyrus.api.Papyrus;
+import com.supermartijn642.papyrus.api.ValueLayer;
 import com.supermartijn642.papyrus.api.builder.ConfigBuilder;
 import com.supermartijn642.papyrus.api.screen.CharInput;
 import com.supermartijn642.papyrus.api.screen.KeyInput;
@@ -143,6 +144,18 @@ public class RemotePageTest extends CoreTestBase {
         this.platform.serverHasRemoteEditing = false;
         root = this.open();
         assertFalse(this.render(root).contains(NOTE));
+        root.removed();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void saysWhetherTheServerSentAValue(){
+        this.platform.serverHasRemoteEditing = false;
+        ScreenRoot root = this.open();
+        assertEquals(Editability.REMOTE, edit(root, this.radius).getEditability());
+        assertEquals("The server didn't send this value", RowText.setByServer(edit(root, this.radius)).getText());
+        ((ValueImpl<Integer,?>)this.radius).setLayer(ValueLayer.SERVER, 4);
+        assertEquals("Set by the server", RowText.setByServer(edit(root, this.radius)).getText());
         root.removed();
     }
 
