@@ -382,6 +382,16 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
     }
 
     @Override
+    public EditResult set(T value){
+        return new ConfigEditImpl().set(this, value).apply();
+    }
+
+    @Override
+    public EditResult reset(){
+        return new ConfigEditImpl().reset(this).apply();
+    }
+
+    @Override
     public String getModid(){
         return this.modid;
     }
