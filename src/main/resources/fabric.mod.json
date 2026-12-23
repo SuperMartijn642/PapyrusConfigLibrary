@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "id": "${mod_id}",
   "version": "${mod_version}",
+
   "name": "${mod_name}",
   "description": "${mod_description}",
   "authors": [
@@ -9,10 +10,13 @@
   ],
   "contact": {
     "homepage": "${mod_page}",
-    "sources": "${mod_sources}"
+    "sources": "${mod_sources}",
+    "issues": "${mod_issues}"
   },
+
   "license": "${mod_license}",
   "icon": "${mod_id}.png",
+
   "environment": "*",
   "entrypoints": {
     "main": [
@@ -20,16 +24,26 @@
     ],
     "client": [
       "${mod_package}.${mod_client_class}"
+    ],
+    "modmenu": [
+      "${mod_package}.fabric.client.screen.ModMenuIntegration"
     ]
   },
   "mixins": [
     "${mod_id}.mixins.json"
   ],
   "accessWidener": "${mod_id}.accesswidener",
+  "jars": [
+    {
+      "file": "META-INF/jars/${compat_mod_id}-${compat_mod_version}.jar"
+    }
+  ],
+
   "depends": {
     "fabricloader": "${fabric_loader_dependency}",
     "fabric": "${fabric_api_dependency}",
     "minecraft": "${minecraft_dependency}",
-    "java": "${java_dependency}"
+    "java": "${java_dependency}",
+    "${compat_mod_id}": ">=${compat_mod_version}"
   }
 }
