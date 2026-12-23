@@ -11,6 +11,7 @@ public enum ChangeSource {
     SCREEN(ChangeCause.SCREEN, true),
     REMOTE(ChangeCause.REMOTE, true),
     COMMAND(ChangeCause.COMMAND, true),
+    CODE(ChangeCause.CODE, true),
     SYNC(ChangeCause.SERVER, false),
     WORLD(ChangeCause.WORLD, true),
     CONNECTION(ChangeCause.WORLD, false);
