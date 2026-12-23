@@ -86,6 +86,18 @@ public final class PapyrusScreens {
         platform.show(createConfigScreen(modid));
     }
 
+    /**
+     * Opens the mod's screen on the client thread, for mods.
+     *
+     * @return false when there is none
+     */
+    public static boolean tryOpenConfigScreen(String modid){
+        if(platform == null || !hasScreen(modid))
+            return false;
+        ConfigManager.runOnMainThread(false, () -> openConfigScreen(modid));
+        return true;
+    }
+
     public static void openModList(){
         platform.show(createModList());
     }
