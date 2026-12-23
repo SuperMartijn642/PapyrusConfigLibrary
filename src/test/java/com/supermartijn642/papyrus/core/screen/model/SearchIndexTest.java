@@ -88,8 +88,8 @@ public class SearchIndexTest extends CoreTestBase {
     public void ignoresCaseAndAccents(){
         List<ValueEdit<?>> plain = this.edits(this.index.search("max distance", ConfigTab.SERVER, true));
         assertEquals(1, plain.size());
-        assertEquals(plain, this.edits(this.index.search("  MÁX   Dístance ", ConfigTab.SERVER, true)));
-        assertEquals("cafe", SearchIndex.normalize("Café"));
+        assertEquals(plain, this.edits(this.index.search("  M\u00C1X   D\u00EDstance ", ConfigTab.SERVER, true)));
+        assertEquals("cafe", SearchIndex.normalize("Caf\u00E9"));
     }
 
     @Test

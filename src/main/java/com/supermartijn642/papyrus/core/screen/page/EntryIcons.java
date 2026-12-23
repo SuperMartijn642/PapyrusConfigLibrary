@@ -9,7 +9,6 @@ import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
