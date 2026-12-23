@@ -40,7 +40,8 @@ public final class PapyrusCore {
     public static void init(){
         getPlatform();
         Papyrus.register(PapyrusConfig.class);
-        if(ShowcaseConfig.isEnabled())
+        // Not asked through a method of ShowcaseConfig, as loading that class already builds the config
+        if(Boolean.getBoolean(ShowcaseConfig.PROPERTY))
             Papyrus.register(ShowcaseConfig.class);
     }
 
