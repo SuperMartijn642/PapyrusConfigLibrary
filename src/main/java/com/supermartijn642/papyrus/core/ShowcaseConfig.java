@@ -257,13 +257,6 @@ public final class ShowcaseConfig {
         builder.pop();
     }
 
-    /**
-     * Whether the showcase config should be built.
-     */
-    public static boolean isEnabled(){
-        return Boolean.getBoolean(PROPERTY);
-    }
-
     public enum Shape {
         CIRCLE, SQUARE, TRIANGLE, DIAMOND;
 
