@@ -2,6 +2,8 @@ package com.supermartijn642.papyrus.api;
 
 import com.supermartijn642.papyrus.api.builder.ConfigBuilder;
 import com.supermartijn642.papyrus.core.PapyrusCore;
+import com.supermartijn642.papyrus.core.config.ConfigEditImpl;
+import com.supermartijn642.papyrus.core.screen.PapyrusScreens;
 import com.supermartijn642.papyrus.core.screen.ScreenSettingsImpl;
 
 /**
@@ -59,5 +61,25 @@ public final class Papyrus {
      */
     public static ScreenSettings screen(String modid){
         return ScreenSettingsImpl.get(modid);
+    }
+
+    /**
+     * Opens the mod's config screen over the current screen, such as from a button or a key of the mod. Closing it goes
+     * back to that screen.
+     * <p>
+     * The game closes the chat after it ran a client command, along with a screen the command opened, so a command should
+     * open the screen in the next tick.
+     *
+     * @return false when there is no screen to open: the mod has no values to show, or this is a dedicated server
+     */
+    public static boolean openConfigScreen(String modid){
+        return PapyrusScreens.tryOpenConfigScreen(modid);
+    }
+
+    /**
+     * Sets several values together. To set a single one, use {@link ConfigValue#set}.
+     */
+    public static ConfigEdit edit(){
+        return new ConfigEditImpl();
     }
 }
