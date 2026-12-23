@@ -401,7 +401,7 @@ final class ValueRow extends ContainerWidget implements CardRow {
         if(editability == Editability.LOCKED)
             icons.add(new Icon(Theme.ICON_LOCK, Theme.CORAL, PageDialogs.text("locked", "Only the config file can change this")));
         else if(editability == Editability.REMOTE)
-            icons.add(new Icon(Theme.ICON_LOCK, Theme.CORAL, PageDialogs.text("remote", "Set by the server")));
+            icons.add(new Icon(Theme.ICON_LOCK, Theme.CORAL, RowText.setByServer(this.edit)));
         return icons;
     }
 
