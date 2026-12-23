@@ -105,17 +105,27 @@ public class ForgePlatform implements PapyrusPlatform {
         if(this.isPhysicalClient()){
             // The integrated server has its own thread, the client thread is for the client's own values and while no server runs
             if(serverSide && server != null)
-                server.execute(task);
+                executeOn(server, task);
             else
-                PapyrusClient.execute(task);
+                PapyrusClient.executeNow(task);
         }else if(server != null)
-            server.execute(task);
+            executeOn(server, task);
         else{
             // A dedicated server's thread doesn't exist yet: wait for it
             synchronized(this.lock){
                 this.pendingTasks.add(new PendingTask(serverSide, task));
             }
         }
+    }
+
+    /**
+     * Runs the task now on the server's own thread, where {@code execute} makes it wait when called from another task.
+     */
+    private static void executeOn(MinecraftServer server, Runnable task){
+        if(server.isSameThread())
+            task.run();
+        else
+            server.execute(task);
     }
 
     private void runPendingTasks(){
