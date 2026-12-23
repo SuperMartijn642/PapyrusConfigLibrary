@@ -127,7 +127,7 @@ public interface DrawContext {
     void tooltip(List<Message> lines, Rect area);
 
     /**
-     * The game's own drawing object, such as {@code GuiGraphics}, or null when it isn't of that type.
+     * The game's own drawing object, such as {@code GuiGraphicsExtractor}, or null when it isn't of that type.
      */
     <T> T unwrap(Class<T> type);
 }
