@@ -121,6 +121,20 @@ public class WorldPageTest extends CoreTestBase {
     }
 
     @Test
+    public void savingShowsWhatTheFileHasNow() throws Exception{
+        ScreenRoot root = this.open();
+        this.render(root);
+        this.writeConfig("testmod-common.toml", "plain = 8\n");
+        ConfigManager.reloadFile(ConfigManager.getConfig("testmod-common").getFile());
+        this.radius(root).setValue(6);
+        root.keyPressed(new KeyInput('S', 0, Keys.MOD_CONTROL));
+        List<String> texts = this.render(root);
+        assertFalse(page(root).getSession().hasChanges());
+        assertTrue(texts.contains("8"), texts.toString());
+        root.removed();
+    }
+
+    @Test
     public void theMainMenuEditsAllWorlds(){
         ConfigManager.onServerStopped();
         this.screenPlatform.worldState = WorldState.NONE;
