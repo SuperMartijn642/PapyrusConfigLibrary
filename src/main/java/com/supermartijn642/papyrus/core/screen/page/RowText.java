@@ -121,6 +121,15 @@ final class RowText {
     }
 
     /**
+     * Why a synced value can't be changed while the player is connected to a server.
+     */
+    static Message setByServer(ValueEdit<?> edit){
+        return edit.isSentByServer()
+            ? PageDialogs.text("remote", "Set by the server")
+            : PageDialogs.text("not_sent", "The server didn't send this value");
+    }
+
+    /**
      * A path relative to the folder holding the config folder (the game folder), with forward slashes.
      */
     static String displayPath(Path path){
