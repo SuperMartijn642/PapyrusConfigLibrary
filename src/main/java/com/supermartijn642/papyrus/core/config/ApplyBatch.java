@@ -11,7 +11,9 @@ import com.supermartijn642.papyrus.core.PapyrusCore;
 import com.supermartijn642.papyrus.core.PapyrusPlatform;
 import com.supermartijn642.papyrus.core.remote.RemoteProtocol;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -25,6 +27,16 @@ import java.util.Set;
 public class ApplyBatch {
 
     private static final int MAX_LOG_CHARACTERS = 1000;
+    /**
+     * How many batches that listeners start are run after the one they listened to, so that listeners that keep changing
+     * each other's values don't hang the game.
+     */
+    private static final int MAX_FOLLOWING_BATCHES = 100;
+    /**
+     * Batches of changes that listeners of the running batch made. Guarded by the lock of {@link ConfigManager}.
+     */
+    private static final Deque<ApplyBatch> WAITING = new ArrayDeque<>();
+    private static boolean running;
 
     private final ChangeSource source;
     private final String actor;
@@ -55,16 +67,46 @@ public class ApplyBatch {
     }
 
     /**
-     * Logs the changes and runs listeners, reload actions and network updates. Runs on the main thread.
+     * Logs the changes and runs listeners, reload actions and network updates. Runs on the main thread. When a listener
+     * changes values, those changes are handled after all listeners got the current ones, so each gets them in order.
      */
     public void finish(){
         if(this.changes.isEmpty())
             return;
+        synchronized(ConfigManager.class){
+            if(running){
+                WAITING.add(this);
+                return;
+            }
+            running = true;
+            try{
+                this.run();
+                int following = 0;
+                for(ApplyBatch batch = WAITING.poll(); batch != null; batch = WAITING.poll()){
+                    if(++following > MAX_FOLLOWING_BATCHES){
+                        PapyrusCore.LOGGER.error("Change listeners keep changing values, not calling them for the last change of config '" + batch.changes.get(0).value().getConfig().getId() + "'!");
+                        break;
+                    }
+                    batch.run();
+                }
+            }finally{
+                WAITING.clear();
+                running = false;
+            }
+        }
+    }
+
+    private void run(){
         String origin = this.source.name().toLowerCase(Locale.ROOT) + (this.actor == null ? "" : ", by '" + this.actor + "'");
         for(Change<?> change : this.changes){
             ValueImpl<?,?> value = change.value();
-            PapyrusCore.LOGGER.info("Value '" + value.getPath() + "' of config '" + value.getConfig().getId() + "' changed from '" + RemoteProtocol.shorten(value.toText(change.oldValue()), MAX_LOG_CHARACTERS)
-                + "' to '" + RemoteProtocol.shorten(value.toText(change.newValue()), MAX_LOG_CHARACTERS) + "' (" + origin + ")!");
+            String text = "Value '" + value.getPath() + "' of config '" + value.getConfig().getId() + "' changed from '" + RemoteProtocol.shorten(value.toText(change.oldValue()), MAX_LOG_CHARACTERS)
+                + "' to '" + RemoteProtocol.shorten(value.toText(change.newValue()), MAX_LOG_CHARACTERS) + "' (" + origin + ")!";
+            // A slider can change a value every frame; what it ends at is logged when it is saved
+            if(this.source == ChangeSource.CODE)
+                PapyrusCore.LOGGER.debug(text);
+            else
+                PapyrusCore.LOGGER.info(text);
         }
         for(Change<?> change : this.changes)
             change.callListeners();
