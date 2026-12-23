@@ -59,6 +59,8 @@ final class PreviewEntities {
                     BROKEN.add(type);
                     return false;
                 }
+                // Only a world gives entities an id, and drawing them asks for it
+                entity.setId(-1);
                 ENTITIES.put(type, entity);
             }
             draw(graphics, entity, area, turn, millis);
