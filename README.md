@@ -1,77 +1,48 @@
-![SuperMartijn642's Config Lib](https://imgur.com/oVcLlAO.png)   
-**SuperMartijn642's Config Lib** allows you to specify a config once and it then handles reloading values between world loads, syncing values with clients, and generating values for client- or server-only on its own.
+<div align="center">
+<img width="128" src="https://raw.githubusercontent.com/SuperMartijn642/SuperMartijn642sConfigLib/fabric-26.4/assets/logo-256.png" alt="Papyrus logo">
 
----
+# Papyrus (Config Library)
 
-### CurseForge
-For more info and downloads, check out the project on [CurseForge](https://www.curseforge.com/minecraft/mc-mods/supermartijn642s-config-lib)
+**Config files and config screens with live previews for Minecraft mods!**
 
----
+[![Modrinth](https://img.shields.io/modrinth/dt/LN9BxssP?logo=modrinth&label=Modrinth&color=00AF5C)](https://modrinth.com/mod/papyrus-config-lib)
+[![CurseForge](https://img.shields.io/curseforge/dt/438332?logo=curseforge&label=CurseForge&color=F16436)](https://www.curseforge.com/minecraft/mc-mods/papyrus-config-lib)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/QEbGyUYB2e)
+</div>
 
-### Creating a config:
-A config is created using a `ModConfigBuilder`.
-Simply create a new instance using `#ModConfigBuilder()`.
+**Papyrus** is a config library for Fabric, Forge, and NeoForge. Define your settings once and Papyrus does the rest: the
+config file, syncing to clients, and a config screen with live previews. It was called SuperMartijn642's Config Library
+before version 1.0.0. Mods made for the old version keep working.
+
+<img width="720" src="https://raw.githubusercontent.com/SuperMartijn642/SuperMartijn642sConfigLib/fabric-26.4/assets/screen.png" alt="The config screen of an example mod: sections on the left, settings in the middle and a preview of the chunks a quarry digs on the right">
+
+## For developers
+The [wiki](https://github.com/SuperMartijn642/SuperMartijn642sConfigLib/wiki) explains how to add Papyrus to your mod, every
+type of setting, previews, and how to move from version 1.1. Here is an example of a setting with a preview:
+
 ```java
-   ModConfigBuilder builder = new ModConfigBuilder();
+ConfigBuilder builder = Papyrus.builder("examplemod", ConfigSide.COMMON);
+
+ConfigValue<Integer> range = builder.intValue("range")
+    .comment("How many chunks a quarry digs in every direction.")
+    .range(1, 8)
+    .defaultValue(3)
+    .live()
+    .preview(context -> Previews.chunkGrid(context::getValue, (x, z) -> true));
+
+builder.build();
 ```
-A value can be added to the config with `ModConfigBuilder#define` which takes a name and a default value.
-For integer and double values a minimum and maximum value are also required.
-`ModConfigBuilder#define` returns a `Supplier` which should be stored to retrieve the value from the config.
-```java
-   Supplier<Boolean> booleanValue = builder.define( "booleanValue", true );
 
-   Supplier<Integer> integerValue = builder.define( "integerValue", 5, 0, 10 );
+Only the package `com.supermartijn642.papyrus.api` is meant for other mods. Everything outside of it can change in any
+update.
 
-   Supplier<Double> doubleValue = builder.define( "doubleValue", 0.5, 0, 1);
+## For modpacks
+Modpacks can change the default values of any mod using Papyrus with files in the `defaultconfigs` folder. The
+[wiki page for modpacks](https://github.com/SuperMartijn642/SuperMartijn642sConfigLib/wiki/Modpacks) explains how.
 
-   Supplier<ExampleEnum> enumValue = builder.define( "enumValue", ExampleEnum.VALUE_1 );
-```
-A comment can be added to a value by calling `ModConfigBuilder#comment(String)` before defining the value.
-```java
-   Supplier<Boolean> valueWithComment = builder.comment( "this is a comment for 'valueWithComment'" ).define( "valueWithComment ", true );
-```
-By default values are reloaded when world is loaded.
-This can be changed to only reload a value when Minecraft launches by calling `ModConfigBuilder#gameRestart()` before defining the value.
-```java
-   Supplier<Boolean> notReloadedValue = builder.comment( "this is value will not be reloaded" ).define( "notReloadedValue", true );
-```
-Values in COMMON or SERVER configs are synchronized with clients by default, to prevent this use `ModConfigBuilder#dontSync()`.
-```java
-   Supplier<Boolean> notSynchronizedValue = builder.comment( "this is value will not be synchronized" ).define( "notSynchronizedValue", true );
-```
-Values can also be put into categories.
-`ModConfigBuilder#push(String)` pushes a category and `ModConfigBuilder#pop()` pops a category.
-```java
-   builder.push( "special" );
-   
-   Supplier<Boolean> specialValue = builder.comment( "this value is in the 'special' category" ).define( "specialValue", true );
-   
-   builder.pop();
-```
-A comment can be added to the active category using `ModConfigBuilder#categoryComment(String)`.
-```java
-   builder.push( "client" ).categoryComment( "this, is a comment for the 'client' category" );
-```
-After defining all values `ModConfigBuilder#build()` must be called to finish the config.
-```java
-   builder.build();
-```
-Now the values in your config will reloaded and synced automatically and the values can be retrieved using the stored `Supplier` instances.
-This will work for all available versions, that includes Minecraft 1.12, 1.14, 1.15, and 1.16
+## Issues and suggestions
+Missing something or found a bug? Feel free to open an [issue](https://github.com/SuperMartijn642/SuperMartijn642sConfigLib/issues)!
 
----
+For future content, upcoming mods, and discussion, feel free to join the SuperMartijn642 discord server!
 
-### Example Mod:
-For a concrete example of how to use Config Lib checkout [the example mod](https://github.com/SuperMartijn642/SuperMartijn642sConfigLib/blob/1.16/src/test/java/ExampleModConfig.java).
-
----
-
-### FAQ
-Can I use your mod in my modpack?  
-Yes, feel free to use my mod in your modpack
-
----
-
-### Discord
-For future content, upcoming mods, and discussion, feel free to join the SuperMartijn642 discord server!  
-[<img width='200' src='https://snrclan.com/wp-content/uploads/2020/02/join-discord-png-13.png'>](https://discord.gg/QEbGyUYB2e)
+[<img width="400" src="https://raw.githubusercontent.com/SuperMartijn642/SuperMartijn642sConfigLib/fabric-26.4/assets/discord.png" alt="SuperMartijn642 Discord server">](https://discord.gg/QEbGyUYB2e)
