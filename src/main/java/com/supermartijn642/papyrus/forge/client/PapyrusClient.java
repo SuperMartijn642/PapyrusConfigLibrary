@@ -41,6 +41,17 @@ public class PapyrusClient {
             minecraft.execute(task);
     }
 
+    /**
+     * Like {@link #execute}, but at once on the client thread, also when called from another task.
+     */
+    public static void executeNow(Runnable task){
+        Minecraft minecraft = Minecraft.getInstance();
+        if(minecraft != null && minecraft.isSameThread())
+            task.run();
+        else
+            execute(task);
+    }
+
     public static void sendClientValues(){
         execute(() -> {
             ClientPacketListener listener = Minecraft.getInstance().getConnection();
