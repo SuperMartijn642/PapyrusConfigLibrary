@@ -64,6 +64,23 @@ public class PapyrusScreensTest extends CoreTestBase {
     }
 
     @Test
+    public void modsOpenTheirScreen(){
+        config("amod", false);
+        config("hiddenmod", true);
+        // Without screens, as on a dedicated server
+        assertFalse(Papyrus.openConfigScreen("amod"));
+        StubPlatform platform = new StubPlatform(List.of());
+        PapyrusScreens.setPlatform(platform);
+        assertFalse(Papyrus.openConfigScreen("hiddenmod"));
+        assertFalse(Papyrus.openConfigScreen("unknown"));
+        assertTrue(platform.shown.isEmpty());
+        this.platform.taskSides.clear();
+        assertTrue(Papyrus.openConfigScreen("amod"));
+        assertEquals(1, platform.shown.size());
+        assertEquals(List.of(false), this.platform.taskSides);
+    }
+
+    @Test
     public void unknownModsAnswerWithAMessage(){
         PapyrusScreens.setPlatform(new StubPlatform(List.of(new OtherModScreen("other", "Other"))));
         Message message = PapyrusScreens.openModScreen("missing");
@@ -84,6 +101,7 @@ public class PapyrusScreensTest extends CoreTestBase {
 
         private final List<OtherModScreen> others;
         private final List<String> opened = new ArrayList<>();
+        private final List<ScreenRoot> shown = new ArrayList<>();
 
         private StubPlatform(List<OtherModScreen> others){
             this.others = others;
@@ -127,6 +145,7 @@ public class PapyrusScreensTest extends CoreTestBase {
 
         @Override
         public void show(ScreenRoot root){
+            this.shown.add(root);
         }
 
         @Override
