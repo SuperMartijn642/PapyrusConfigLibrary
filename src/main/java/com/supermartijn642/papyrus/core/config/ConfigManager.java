@@ -67,6 +67,11 @@ public final class ConfigManager {
         serverRunning = false;
         clientJoined = false;
         worldDirectory = null;
+        CodeEdits.reset();
+    }
+
+    static Collection<ConfigFile> getFiles(){
+        return FILES.values();
     }
 
     public static FileWatcher getWatcher(){
@@ -307,6 +312,8 @@ public final class ConfigManager {
             PapyrusCore.LOGGER.error("Not saving config file '" + file.getName() + "', since there is no world open!");
             return null;
         }
+        // Values that mods set just before this aren't part of these edits
+        CodeEdits.save(file.file(), true);
         if(refreshFiles(List.of(file.file())).contains(file)){
             PapyrusCore.LOGGER.error("Not saving config file '" + file.getName() + "', since that would lose what is in it now, which can't be read!");
             return null;
@@ -504,6 +511,7 @@ public final class ConfigManager {
     private static void clearWorldFiles(){
         FileWatcher watcher = ConfigManager.watcher;
         for(ConfigFile file : FILES.values()){
+            CodeEdits.save(file, false);
             if(file.getWorldFile() != null && watcher != null)
                 watcher.unwatch(file.getWorldFile());
             file.clearWorld();
@@ -689,7 +697,7 @@ public final class ConfigManager {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> void setLayerUnchecked(ValueImpl<T,?> value, ValueLayer layer, Object object){
+    static <T> void setLayerUnchecked(ValueImpl<T,?> value, ValueLayer layer, Object object){
         value.setLayer(layer, (T)object);
     }
 
