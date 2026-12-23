@@ -13,6 +13,7 @@ import com.supermartijn642.papyrus.core.file.FileWatcher;
 import com.supermartijn642.papyrus.core.format.ConfigFormat;
 import com.supermartijn642.papyrus.core.format.ConfigParseException;
 import com.supermartijn642.papyrus.core.format.TomlFormat;
+import com.supermartijn642.papyrus.core.remote.RemoteProtocol;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -77,6 +78,18 @@ public class ConfigFile {
      * in the file, so they come back once the other values allow it or someone fixes them.
      */
     private final Map<ValueImpl<?,?>,ConfigElement> ignoredWorldValues = new LinkedHashMap<>();
+    /**
+     * What mods set from their code since the file was last written, see {@link CodeEdits}. Null for the default.
+     */
+    private final Map<ValueImpl<?,?>,Object> unsavedValues = new LinkedHashMap<>();
+    /**
+     * Like {@link #unsavedValues}, for the world file.
+     */
+    private final Map<ValueImpl<?,?>,Object> unsavedWorldValues = new LinkedHashMap<>();
+    /**
+     * The layers whose unsaved values couldn't be written the last time.
+     */
+    private final Set<ValueLayer> failedSaves = EnumSet.noneOf(ValueLayer.class);
 
     /**
      * @param relativePath the path relative to the config folder, with '/' between folders
@@ -250,6 +263,7 @@ public class ConfigFile {
 
         for(ValueImpl<?,?> value : values)
             loadFileValue(value, table, record, fileName);
+        this.applyUnsaved(ValueLayer.CONFIG_FILE, FILE_VALUES, fileName);
 
         // Cross-value checks, over the code defaults, the pack defaults and the file, not the server's or the world's values
         for(ConfigImpl config : this.configs){
@@ -369,7 +383,10 @@ public class ConfigFile {
      */
     public void write(){
         try{
-            this.knownText = writeIfChanged(this.getPath(), this.createText(), false);
+            String text = this.createText();
+            this.knownText = writeIfChanged(this.getPath(), text, false);
+            if(text.equals(this.knownText))
+                this.clearUnsaved(ValueLayer.CONFIG_FILE);
         }catch(IOException ignored){
         }
     }
@@ -380,6 +397,95 @@ public class ConfigFile {
     public void writeChecked() throws IOException{
         this.knownText = null;
         this.knownText = writeIfChanged(this.getPath(), this.createText(), true);
+        this.clearUnsaved(ValueLayer.CONFIG_FILE);
+    }
+
+    // Values set from code
+
+    private Map<ValueImpl<?,?>,Object> getUnsaved(ValueLayer layer){
+        return layer == ValueLayer.WORLD_FILE ? this.unsavedWorldValues : this.unsavedValues;
+    }
+
+    /**
+     * Keeps what the layer has for the value now until the file is written, also when the file is read again before that.
+     */
+    void markUnsaved(ValueImpl<?,?> value, ValueLayer layer){
+        this.getUnsaved(layer).put(value, value.getLayer(layer));
+        if(layer == ValueLayer.WORLD_FILE)
+            this.forgetIgnoredWorldValue(value);
+    }
+
+    boolean hasUnsaved(ValueLayer layer){
+        return !this.getUnsaved(layer).isEmpty();
+    }
+
+    boolean hasUnsaved(){
+        return this.hasUnsaved(ValueLayer.CONFIG_FILE) || this.hasUnsaved(ValueLayer.WORLD_FILE);
+    }
+
+    void markSaveFailed(ValueLayer layer){
+        this.failedSaves.add(layer);
+    }
+
+    /**
+     * Puts the unsaved values over what was just read from the file. The file can have changed since they were set: ones
+     * that no longer go together with the other values are given up, so those keep what the file has.
+     */
+    private void applyUnsaved(ValueLayer layer, Values values, String fileName){
+        Map<ValueImpl<?,?>,Object> unsaved = this.getUnsaved(layer);
+        if(unsaved.isEmpty())
+            return;
+        Map<ValueImpl<?,?>,Object> read = new LinkedHashMap<>();
+        unsaved.forEach((value, unsavedValue) -> {
+            read.put(value, value.getLayer(layer));
+            ConfigManager.setLayerUnchecked(value, layer, unsavedValue);
+        });
+        // Giving up a value can make a check fail that passed because of it
+        boolean changed = true;
+        while(changed){
+            changed = false;
+            for(ConfigImpl config : this.configs){
+                if(!config.isPresent())
+                    continue;
+                for(CrossCheck check : config.getChecks()){
+                    List<ConfigValue<?>> involved = new ArrayList<>();
+                    for(ConfigValue<?> value : check.involved()){
+                        if(value instanceof ValueImpl<?,?> impl && unsaved.containsKey(impl))
+                            involved.add(value);
+                    }
+                    if(involved.isEmpty() || check.test(values))
+                        continue;
+                    PapyrusCore.LOGGER.warn("File '" + fileName + "' changed, so values that mod '" + this.modid + "' set fail the check '" + check.message().getText() + "', using what the file has for " + describe(involved) + "!");
+                    for(ConfigValue<?> value : involved){
+                        ValueImpl<?,?> impl = (ValueImpl<?,?>)value;
+                        unsaved.remove(impl);
+                        ConfigManager.setLayerUnchecked(impl, layer, read.get(impl));
+                    }
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether the file on disk must be looked at before a mod sets a value: not again for each of many changes in a row.
+     */
+    boolean needsReadBeforeEdit(ValueLayer layer){
+        return this.failedSaves.contains(layer) || !this.hasUnsaved(layer);
+    }
+
+    private void clearUnsaved(ValueLayer layer){
+        this.failedSaves.remove(layer);
+        Map<ValueImpl<?,?>,Object> unsaved = this.getUnsaved(layer);
+        if(unsaved.isEmpty())
+            return;
+        StringBuilder values = new StringBuilder();
+        for(ValueImpl<?,?> value : unsaved.keySet()){
+            Object saved = value.getLayer(layer);
+            values.append(values.isEmpty() ? "" : ", ").append('\'').append(value.getPath()).append("' to '").append(RemoteProtocol.shorten(value.toText(saved == null ? value.getDefault() : saved), 1000)).append('\'');
+        }
+        unsaved.clear();
+        PapyrusCore.LOGGER.info("Mod '" + this.modid + "' set " + values + " in config file '" + (layer == ValueLayer.WORLD_FILE ? this.getWorldFileName() : this.relativePath) + "'!");
     }
 
     private void writeRecord(){
@@ -538,6 +644,8 @@ public class ConfigFile {
                 loaded.add(value);
             }
         }
+        this.applyUnsaved(ValueLayer.WORLD_FILE, WORLD_VALUES, fileName);
+        this.unsavedWorldValues.keySet().forEach(this::forgetIgnoredWorldValue);
         this.checkWorld(loaded, fileName);
         return !this.worldBroken;
     }
@@ -564,6 +672,17 @@ public class ConfigFile {
      */
     void forgetIgnoredWorldValue(ValueImpl<?,?> value){
         this.ignoredWorldValues.remove(value);
+    }
+
+    boolean hasIgnoredWorldValue(ValueImpl<?,?> value){
+        return this.ignoredWorldValues.containsKey(value);
+    }
+
+    /**
+     * Whether a world is open whose file has mistakes or can't be read, so which values it has isn't known.
+     */
+    boolean isWorldBroken(){
+        return this.worldFile != null && this.worldBroken;
     }
 
     Map<ValueImpl<?,?>,ConfigElement> getIgnoredWorldValues(){
@@ -702,6 +821,7 @@ public class ConfigFile {
         }
         this.knownWorldText = null;
         this.knownWorldText = writeIfChanged(this.worldFile, this.createWorldText(), true);
+        this.clearUnsaved(ValueLayer.WORLD_FILE);
     }
 
     /**
@@ -731,6 +851,8 @@ public class ConfigFile {
         this.knownWorldText = null;
         this.worldBroken = false;
         this.ignoredWorldValues.clear();
+        this.unsavedWorldValues.clear();
+        this.failedSaves.remove(ValueLayer.WORLD_FILE);
         for(ValueImpl<?,?> value : this.getPresentValues())
             value.setLayer(ValueLayer.WORLD_FILE, null);
     }
