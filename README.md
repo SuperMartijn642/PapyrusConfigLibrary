@@ -40,6 +40,9 @@ update.
 Modpacks can change the default values of any mod using Papyrus with files in the `defaultconfigs` folder. The
 [wiki page for modpacks](https://github.com/SuperMartijn642/SuperMartijn642sConfigLib/wiki/Modpacks) explains how.
 
+## AI use
+Some bug fixes and features in this mod are made with the help of AI. Every change is reviewed by me before it is released.
+
 ## Issues and suggestions
 Missing something or found a bug? Feel free to open an [issue](https://github.com/SuperMartijn642/SuperMartijn642sConfigLib/issues)!
 
