@@ -18,6 +18,10 @@ public enum ChangeCause {
      */
     COMMAND("command"),
     /**
+     * A mod set the value from its own code, with {@link ConfigValue#set} or {@link Papyrus#edit()}.
+     */
+    CODE("code"),
+    /**
      * A player with permission edited the server's values from their own game.
      */
     REMOTE("remote"),
