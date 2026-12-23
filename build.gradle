@@ -78,6 +78,13 @@ dependencies {
 // src/compat/resources/fabric.mod.json is expanded by the mod dev plugin, which expands every gradle.properties property
 // into the fabric.mod.json of every processResources task (including processCompatResources), so it needs nothing here.
 
+// It has Papyrus's icon
+tasks.named("processCompatResources", ProcessResources) {
+    from("src/main/resources/icon.png") {
+        rename "icon.png", "${project.property('compat_mod_id')}.png"
+    }
+}
+
 // The mod jar of the compatibility mod: only com/supermartijn642/configlib/** and its own fabric.mod.json
 def compatJar = tasks.register("compatJar", Jar) {
     group = "build"
