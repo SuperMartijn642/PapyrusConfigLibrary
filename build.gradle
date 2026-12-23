@@ -1,3 +1,97 @@
 plugins {
     id "com.supermartijn642.mod-dev.fabric" version "1.1.0"
 }
+
+repositories {
+    mavenCentral()
+    // Mod Menu
+    maven {
+        url = "https://maven.terraformersmc.com/releases/"
+    }
+}
+
+dependencies {
+    // Mods Papyrus works with when they are installed. Neither is needed.
+    modCompileOnly("com.terraformersmc:modmenu:${project.property('mod_menu_version')}") {
+        transitive = false
+    }
+    modCompileOnly("me.lucko:fabric-permissions-api:${project.property('fabric_permissions_api_version')}") {
+        transitive = false
+    }
+
+    testImplementation platform("org.junit:junit-bom:5.11.4")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testImplementation "net.fabricmc:fabric-loader-junit:${project.property('fabric_loader_version')}"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+// The showcase config (every kind of value) for trying the config screens; only Papyrus's own runs build it
+loom {
+    runs {
+        configureEach {
+            property "papyrus.showcase", "true"
+        }
+    }
+}
+
+test {
+    useJUnitPlatform()
+    failOnNoDiscoveredTests = false
+    // The game writes into its working directory, and the screen tests draw their pictures there
+    def directory = file("build/minecraft-junit")
+    workingDir = directory
+    doFirst {
+        directory.mkdirs()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The compatibility mod (Config Lib 1.1.x API on Papyrus): its own source set, its own mod jar, nested in Papyrus's jar.
+// ---------------------------------------------------------------------------------------------------------------------
+
+sourceSets {
+    compat {
+        // Minecraft, Fabric Loader and the libraries Papyrus's own classes are built against
+        compileClasspath += sourceSets.main.compileClasspath
+    }
+}
+
+// Each source set is a mod of its own in the dev runs and the tests
+loom {
+    mods {
+        "${project.property('mod_id')}" {
+            sourceSet sourceSets.main
+        }
+        "${project.property('compat_mod_id')}" {
+            sourceSet sourceSets.compat
+        }
+    }
+}
+
+dependencies {
+    // Papyrus's own classes (api, core and the loader code) are what the compatibility mod forwards to
+    compatImplementation sourceSets.main.output
+    // The dev runs and the tests need the compatibility mod next to Papyrus, as Fabric only reads nested jars from jars
+    runtimeOnly sourceSets.compat.output
+}
+
+// src/compat/resources/fabric.mod.json is expanded by the mod dev plugin, which expands every gradle.properties property
+// into the fabric.mod.json of every processResources task (including processCompatResources), so it needs nothing here.
+
+// The mod jar of the compatibility mod: only com/supermartijn642/configlib/** and its own fabric.mod.json
+def compatJar = tasks.register("compatJar", Jar) {
+    group = "build"
+    description = "Builds the compatibility mod's jar, which is nested in the Papyrus jar."
+    archiveBaseName = project.property("compat_mod_id")
+    archiveVersion = project.property("compat_mod_version")
+    archiveClassifier = ""
+    from sourceSets.compat.output
+}
+
+// Listed in the "jars" of src/main/resources/fabric.mod.json
+tasks.named("jar", Jar) {
+    dependsOn compatJar
+    from(compatJar) {
+        into "META-INF/jars"
+    }
+}
