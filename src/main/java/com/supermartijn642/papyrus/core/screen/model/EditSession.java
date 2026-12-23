@@ -660,9 +660,15 @@ public final class EditSession {
             if(!failedFiles.contains(edit.getFileLayer()))
                 written.add(edit);
         }
-        // Edits that weren't written or were edited since stay as edited; the others start over from what is stored now
-        for(ValueEdit<?> edit : this.allEdits)
-            edit.restart(written.contains(edit) ? edit.isEditedSinceSent() : edit.hasOwnChange());
+        // Editors show what is stored now, which can be another value than they had
+        this.updater.accept(() -> {
+            // Edits that weren't written or were edited since stay as edited; the others start over from what is stored now
+            for(ValueEdit<?> edit : this.allEdits)
+                edit.restart(written.contains(edit) ? edit.isEditedSinceSent() : edit.hasOwnChange());
+            this.history.clear();
+            this.recompute();
+            this.notifyListeners();
+        });
         List<ValueEdit<?>> gameRestart = new ArrayList<>();
         List<ValueEdit<?>> rejoin = new ArrayList<>();
         for(ValueEdit<?> edit : written){
@@ -674,9 +680,6 @@ public final class EditSession {
             else if(timing == ApplyTiming.REJOIN)
                 addOnce(rejoin, edit);
         }
-        this.history.clear();
-        this.recompute();
-        this.notifyListeners();
         return new SaveResult(List.copyOf(failedFiles), List.copyOf(gameRestart), List.copyOf(rejoin), serverRestart, null);
     }
 
@@ -688,7 +691,7 @@ public final class EditSession {
     }
 
     /**
-     * Sets what runs the changes that the server's answers make to values, so that editors can show them.
+     * Sets what runs the changes that saves and the server's answers make to values, so that editors can show them.
      */
     public void setUpdater(Consumer<Runnable> updater){
         this.updater = Objects.requireNonNull(updater);
