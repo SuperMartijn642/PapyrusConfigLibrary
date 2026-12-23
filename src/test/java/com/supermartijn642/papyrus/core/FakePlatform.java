@@ -28,6 +28,10 @@ public class FakePlatform implements PapyrusPlatform {
     public final List<String> sentSyncs = new ArrayList<>();
     public final List<ReloadAction> reloadActions = new ArrayList<>();
     public final List<Boolean> taskSides = new ArrayList<>();
+    /**
+     * Where tasks wait to be run by the test, null to run them at once.
+     */
+    public List<Runnable> waitingTasks;
     public boolean physicalClient = true;
     public boolean developmentEnvironment = false;
     public int clientValueSends;
@@ -82,7 +86,10 @@ public class FakePlatform implements PapyrusPlatform {
     @Override
     public void executeOnMainThread(boolean serverSide, Runnable task){
         this.taskSides.add(serverSide);
-        task.run();
+        if(this.waitingTasks == null)
+            task.run();
+        else
+            this.waitingTasks.add(task);
     }
 
     @Override
