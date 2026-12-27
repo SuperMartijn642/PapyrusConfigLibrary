@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntitySpawnRequest;
 import net.minecraft.world.entity.EntityType;
 import org.joml.Matrix3x2f;
 import org.joml.Quaternionf;
@@ -54,7 +55,8 @@ final class PreviewEntities {
         try{
             Entity entity = ENTITIES.get(type);
             if(entity == null){
-                entity = type.create(current, EntitySpawnReason.LOAD);
+                // Without the spawn checks, as those leave out monsters on Peaceful
+                entity = type.create(current, new EntitySpawnRequest(EntitySpawnReason.LOAD, true));
                 if(entity == null){
                     BROKEN.add(type);
                     return false;
