@@ -24,7 +24,7 @@ import java.util.Set;
  */
 public final class AboutPanel {
 
-    static final String DOCUMENTATION_URL = "https://github.com/SuperMartijn642/SuperMartijn642sConfigLib";
+    static final String DOCUMENTATION_URL = "https://github.com/SuperMartijn642/PapyrusConfigLibrary";
 
     private AboutPanel(){
     }
