@@ -15,17 +15,20 @@ import com.supermartijn642.papyrus.core.screen.model.SectionNode;
 import com.supermartijn642.papyrus.core.screen.model.ValueEdit;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
+import com.supermartijn642.papyrus.core.screen.widget.TooltipAnchor;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The tab's sections as a tree with their counts, with lines from a section to those inside it; a highlight slides to the section in view, a click scrolls
  * to a section. In the sidebar from {@link PageGeometry#SIDEBAR_BREAKPOINT}, else in a dialog from the menu button.
  */
-final class OutlinePane extends WidgetBase {
+final class OutlinePane extends WidgetBase implements TooltipAnchor {
 
     private static final int PITCH = 22;
     private static final int ROW_HEIGHT = 19;
@@ -48,6 +51,8 @@ final class OutlinePane extends WidgetBase {
     private SectionNode root;
     private boolean highlightPlaced;
     private int scroll, keyboardIndex = -1, lastCurrent = -1;
+    private final Set<SectionNode> cutNames = new HashSet<>();
+    private int mouseX = Integer.MIN_VALUE, mouseY = Integer.MIN_VALUE;
 
     private record Entry(SectionNode section, int depth) {
     }
@@ -78,22 +83,38 @@ final class OutlinePane extends WidgetBase {
             this.keyboardIndex = -1;
         }
         this.entries.clear();
-        this.collect(root, 0, advanced);
+        collect(root, 0, advanced, this.entries);
         this.updateLines();
         if(this.keyboardIndex >= this.entries.size())
             this.keyboardIndex = this.entries.size() - 1;
     }
 
-    private void collect(SectionNode section, int depth, boolean advanced){
+    private static void collect(SectionNode section, int depth, boolean advanced, List<Entry> entries){
         for(SectionNode child : section.getChildren()){
             if(!advanced && child.isAdvanced())
                 continue;
             if(!hasShownValues(child, advanced))
                 continue;
-            this.entries.add(new Entry(child, depth));
+            entries.add(new Entry(child, depth));
             if(!child.isTable())
-                this.collect(child, depth + 1, advanced);
+                collect(child, depth + 1, advanced, entries);
         }
+    }
+
+    /**
+     * The width at which every name fits, also those of advanced sections, with room for one count after it.
+     */
+    int getNeededWidth(SectionNode root){
+        List<Entry> all = new ArrayList<>();
+        collect(root, 0, true, all);
+        TextMetrics text = this.page.getTextMetrics();
+        EntryIcons icons = this.page.getIcons();
+        int iconSpace = 0, names = 0;
+        for(Entry entry : all)
+            iconSpace = Math.max(iconSpace, icons.getSpace(entry.section()));
+        for(Entry entry : all)
+            names = Math.max(names, entry.depth() * INDENT + text.width(text.translate(entry.section().getName())));
+        return all.isEmpty() ? 0 : 2 * INSET + TEXT_X + iconSpace + names + 2 + 5 + 4 + text.width("9");
     }
 
     private void updateLines(){
@@ -146,7 +167,7 @@ final class OutlinePane extends WidgetBase {
 
     @Override
     public int getPreferredWidth(){
-        return DIALOG_WIDTH;
+        return this.root == null ? DIALOG_WIDTH : Math.max(DIALOG_WIDTH, this.getNeededWidth(this.root));
     }
 
     @Override
@@ -190,6 +211,8 @@ final class OutlinePane extends WidgetBase {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY){
+        this.mouseX = mouseX;
+        this.mouseY = mouseY;
         Rect bounds = this.getBounds();
         TextMetrics text = context.getText();
         AnimationClock clock = context.getClock();
@@ -201,7 +224,7 @@ final class OutlinePane extends WidgetBase {
                 this.scrollTo(current);
         }
         this.scroll = Math.max(0, Math.min(this.scroll, this.maxScroll()));
-        boolean keyboard = this.isFocused() && this.getContext() != null && this.getContext().isKeyboardFocus();
+        boolean keyboard = this.hasKeyboardFocus();
         context.pushClip(bounds);
         if(this.entries.isEmpty())
             context.text(PageDialogs.text("outline.empty", "No sections"), bounds.x() + INSET + TEXT_X, bounds.y() + 6, Theme.TEXT_DISABLED, false);
@@ -261,7 +284,12 @@ final class OutlinePane extends WidgetBase {
             }
             int x = area.x() + TEXT_X + entry.depth() * INDENT;
             int colour = Shapes.mix(Theme.TEXT_MUTED, Theme.TEXT, i == current ? 1 : hover);
-            String name = text.shorten(text.translate(entry.section().getName()), Math.max(0, right - x - iconSpace - 2));
+            String full = text.translate(entry.section().getName());
+            String name = text.shorten(full, Math.max(0, right - x - iconSpace - 2));
+            if(name.equals(full))
+                this.cutNames.remove(entry.section());
+            else
+                this.cutNames.add(entry.section());
             this.drawLines(context, i, y, x, iconSpace);
             context.pushTransform();
             context.translate(Math.round(2 * hover), 0);
@@ -344,9 +372,36 @@ final class OutlinePane extends WidgetBase {
             this.getContext().narrate(this);
     }
 
+    private boolean hasKeyboardFocus(){
+        return this.isFocused() && this.getContext() != null && this.getContext().isKeyboardFocus();
+    }
+
+    /**
+     * The entry a tooltip is about: the keyboard's, or the one under the point; -1 without one.
+     */
+    private int tooltipIndex(double x, double y){
+        if(!this.hasKeyboardFocus())
+            return this.entryAt(x, y);
+        return this.keyboardIndex < this.entries.size() ? this.keyboardIndex : -1;
+    }
+
     @Override
     public List<Message> getTooltip(){
-        return List.of();
+        int index = this.tooltipIndex(this.mouseX, this.mouseY);
+        if(index < 0 || !this.cutNames.contains(this.entries.get(index).section()))
+            return List.of();
+        return List.of(this.entries.get(index).section().getName());
+    }
+
+    @Override
+    public Rect getTooltipAnchor(double x, double y){
+        int index = this.tooltipIndex(x, y);
+        return index < 0 ? null : this.rowArea(this.getBounds().y() - this.scroll + index * PITCH);
+    }
+
+    @Override
+    public boolean isTooltipBeside(){
+        return true;
     }
 
     @Override
