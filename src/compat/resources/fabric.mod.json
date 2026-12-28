@@ -28,7 +28,10 @@
 
   "custom": {
     "modmenu": {
-      "parent": "${mod_id}"
+      "parent": "${mod_id}",
+      "badges": [
+        "library"
+      ]
     }
   }
 }
