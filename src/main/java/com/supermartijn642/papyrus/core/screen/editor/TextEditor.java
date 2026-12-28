@@ -4,6 +4,7 @@ import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.DrawContext;
 import com.supermartijn642.papyrus.api.screen.editor.EditorContext;
 import com.supermartijn642.papyrus.core.screen.widget.TextField;
+import com.supermartijn642.papyrus.core.types.DurationType;
 import com.supermartijn642.papyrus.core.types.IdentifierType;
 import com.supermartijn642.papyrus.core.types.RegistryType;
 import com.supermartijn642.papyrus.core.types.TagType;
@@ -39,6 +40,8 @@ public class TextEditor<T> extends EditorWidget<T> {
         this.field.responder(this::onTyped);
         this.field.focusListener(this::groupWhile);
         this.field.setEditable(editContext.isEditable());
+        if(editContext.getType() instanceof DurationType duration)
+            this.field.annotation(Durations.annotation(duration));
         this.showValue(editContext.getValue());
         boolean id = editContext.getType() instanceof IdentifierType || editContext.getType() instanceof RegistryType<?>
             || editContext.getType() instanceof TagType<?>;
@@ -131,8 +134,15 @@ public class TextEditor<T> extends EditorWidget<T> {
             return;
         }
         if(!this.showsValue(value))
-            this.field.setText(this.editContext.getType().toText(value));
+            this.field.setText(this.written(value));
         this.showState();
+    }
+
+    /**
+     * The value as the field shows it: durations as a number of their unit, which the field names behind it.
+     */
+    private String written(T value){
+        return this.editContext.getType() instanceof DurationType ? value.toString() : this.editContext.getType().toText(value);
     }
 
     /**
