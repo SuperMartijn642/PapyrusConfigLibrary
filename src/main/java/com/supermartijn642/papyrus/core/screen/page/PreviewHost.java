@@ -1,9 +1,12 @@
 package com.supermartijn642.papyrus.core.screen.page;
 
+import com.supermartijn642.papyrus.api.ConfigValue;
+import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.AnimatedValue;
 import com.supermartijn642.papyrus.api.screen.AnimationClock;
 import com.supermartijn642.papyrus.api.screen.DrawContext;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
+import com.supermartijn642.papyrus.api.screen.Narration;
 import com.supermartijn642.papyrus.api.screen.Rect;
 import com.supermartijn642.papyrus.api.screen.ScreenContext;
 import com.supermartijn642.papyrus.api.screen.Widget;
@@ -15,8 +18,15 @@ import com.supermartijn642.papyrus.core.config.CategoryImpl;
 import com.supermartijn642.papyrus.core.screen.model.SectionNode;
 import com.supermartijn642.papyrus.core.screen.model.ValueEdit;
 import com.supermartijn642.papyrus.core.screen.preview.BuiltinPreviews;
+import com.supermartijn642.papyrus.core.screen.preview.CaptionedPreview;
 import com.supermartijn642.papyrus.core.screen.preview.EditPreviewContext;
 import com.supermartijn642.papyrus.core.screen.preview.SessionPreviewContext;
+import com.supermartijn642.papyrus.core.screen.root.FocusManager;
+import com.supermartijn642.papyrus.core.screen.root.NarrationFrame;
+import com.supermartijn642.papyrus.core.screen.root.NarrationRecord;
+import com.supermartijn642.papyrus.core.screen.root.OwnOutline;
+import com.supermartijn642.papyrus.core.screen.root.ScrollHolder;
+import com.supermartijn642.papyrus.core.screen.widget.Button;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
 
@@ -30,7 +40,7 @@ import java.util.function.BooleanSupplier;
  * A box with the preview of a value or section. Previews come from mods, so one that throws is logged and left out from
  * then on, and the next preview that fits is shown instead.
  */
-final class PreviewHost extends WidgetBase {
+final class PreviewHost extends WidgetBase implements NarrationFrame, ScrollHolder {
 
     /**
      * The space between the edge of the box and the preview.
@@ -47,6 +57,8 @@ final class PreviewHost extends WidgetBase {
     private Widget shown;
     private int contentHeight;
     private boolean arriving;
+    // Whether the mouse button that went down in the preview is still held
+    private boolean pressed;
 
     PreviewHost(ConfigScreenPage page){
         this.page = page;
@@ -86,14 +98,21 @@ final class PreviewHost extends WidgetBase {
         return own != null ? own : BuiltinPreviews.forType(edit.getType());
     }
 
-    private static <T> Widget create(ValueEdit<T> edit){
-        return factoryOf(edit).create(new EditPreviewContext<>(edit));
+    private <T> Widget create(ValueEdit<T> edit){
+        return factoryOf(edit).create(new EditPreviewContext<>(edit, this::getSelected));
+    }
+
+    private ConfigValue<?> getSelected(){
+        ValueEdit<?> selected = this.page.getSelected();
+        return selected == null ? null : selected.getConfigValue();
     }
 
     /**
-     * Shows the first of the targets that has a preview, or nothing when none has.
+     * Shows the first of the targets that has a preview, or nothing when none has. A preview the keyboard is in stays.
      */
     void show(List<Object> targets){
+        if(this.hasKeyboardFocus())
+            return;
         for(Object candidate : targets){
             if(!hasFactory(candidate) || this.page.isWithoutPreview(candidate))
                 continue;
@@ -102,8 +121,8 @@ final class PreviewHost extends WidgetBase {
             Widget widget = this.created.get(candidate);
             if(widget == null){
                 try{
-                    widget = candidate instanceof ValueEdit<?> edit ? create(edit)
-                        : ((CategoryImpl)candidate).getPreview().create(new SessionPreviewContext(this.page.getSession()));
+                    widget = candidate instanceof ValueEdit<?> edit ? this.create(edit)
+                        : ((CategoryImpl)candidate).getPreview().create(new SessionPreviewContext(this.page.getSession(), this::getSelected));
                 }catch(Exception | LinkageError e){
                     this.logFailure(candidate, e);
                 }
@@ -126,6 +145,7 @@ final class PreviewHost extends WidgetBase {
         this.target = target;
         this.shown = widget;
         this.arriving = widget != null;
+        this.pressed = false;
         if(this.getContext() == null)
             return;
         if(old != null){
@@ -145,6 +165,15 @@ final class PreviewHost extends WidgetBase {
 
     boolean isEmpty(){
         return this.shown == null;
+    }
+
+    /**
+     * Whether the keyboard moved the focus to something in the preview.
+     */
+    boolean hasKeyboardFocus(){
+        ScreenContext context = this.getContext();
+        return context != null && this.shown != null && context.isKeyboardFocus()
+            && !FocusManager.getPath(this.shown, context.getFocus()).isEmpty();
     }
 
     /**
@@ -191,7 +220,8 @@ final class PreviewHost extends WidgetBase {
         Rect bounds = this.getBounds();
         if(bounds.width() <= 2 * PADDING || bounds.height() <= 2)
             return;
-        Shapes.round(context, bounds, Math.min(Theme.RADIUS, bounds.height() / 2), Theme.WELL);
+        int radius = Math.min(Theme.RADIUS, bounds.height() / 2);
+        Shapes.round(context, bounds, radius, Theme.WELL);
         if(this.shown == null || this.contentHeight <= 2 * PADDING)
             return;
         AnimationClock clock = context.getClock();
@@ -213,6 +243,47 @@ final class PreviewHost extends WidgetBase {
         });
         context.popAlpha();
         context.popClip();
+        if(this.needsOutline())
+            Shapes.ring(context, bounds, radius, Theme.FOCUS_OUTLINE);
+    }
+
+    /**
+     * Whether the focused widget is in the preview and doesn't show that itself.
+     */
+    private boolean needsOutline(){
+        if(!this.hasKeyboardFocus())
+            return false;
+        Widget focus = this.getContext().getFocus();
+        return !(focus instanceof Button || focus instanceof OwnOutline);
+    }
+
+    /**
+     * Says which preview the focused widget is part of, and reads its caption.
+     */
+    @Override
+    public void narrate(Widget widget, Narration narration){
+        NarrationRecord[] told = new NarrationRecord[1];
+        boolean read = this.guard(() -> {
+            told[0] = NarrationRecord.of(widget);
+            told[0].addHint(CaptionedPreview.captionOf(this.shown));
+            return true;
+        });
+        if(!read)
+            return;
+        Message name = this.nameOfTarget();
+        told[0].title(told[0].getTitle() == null ? Message.translatable("papyrus.preview.narration", "Preview of %s", name)
+            : Message.translatable("papyrus.preview.narration.part", "Preview of %s, %s", name, told[0].getTitle()));
+        told[0].passTo(narration);
+    }
+
+    private Message nameOfTarget(){
+        if(this.target instanceof ValueEdit<?> edit)
+            return edit.getName();
+        CategoryImpl category = (CategoryImpl)this.target;
+        if(category.getPath().isEmpty())
+            return Message.literal(this.page.getModName());
+        return Message.translatable("config." + this.page.getSession().getModid() + "." + category.getPath(),
+            PapyrusCore.displayName(category.getKey()));
     }
 
     private boolean guard(BooleanSupplier action){
@@ -226,6 +297,7 @@ final class PreviewHost extends WidgetBase {
             this.created.remove(broken);
             this.target = null;
             this.shown = null;
+            this.pressed = false;
             this.page.setWithoutPreview(broken);
             return false;
         }
@@ -253,6 +325,7 @@ final class PreviewHost extends WidgetBase {
 
     @Override
     public void detach(){
+        this.pressed = false;
         this.guard(() -> {
             this.shown.detach();
             return true;
@@ -270,11 +343,13 @@ final class PreviewHost extends WidgetBase {
 
     @Override
     public boolean mouseClicked(MouseInput input, boolean doubleClick){
-        return this.isHovered(input.x(), input.y()) && this.guard(() -> this.shown.mouseClicked(input, doubleClick));
+        this.pressed = this.isHovered(input.x(), input.y()) && this.guard(() -> this.shown.mouseClicked(input, doubleClick));
+        return this.pressed;
     }
 
     @Override
     public boolean mouseReleased(MouseInput input){
+        this.pressed = false;
         return this.guard(() -> this.shown.mouseReleased(input));
     }
 
@@ -286,5 +361,13 @@ final class PreviewHost extends WidgetBase {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY){
         return this.isHovered(mouseX, mouseY) && this.guard(() -> this.shown.mouseScrolled(mouseX, mouseY, scrollX, scrollY));
+    }
+
+    @Override
+    public boolean holdScroll(double mouseX, double mouseY, double scrollX, double scrollY){
+        if(!this.pressed)
+            return false;
+        this.guard(() -> this.shown.mouseScrolled(mouseX, mouseY, scrollX, scrollY));
+        return true;
     }
 }
