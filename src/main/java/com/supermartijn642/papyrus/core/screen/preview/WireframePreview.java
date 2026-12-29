@@ -1,9 +1,13 @@
 package com.supermartijn642.papyrus.core.screen.preview;
 
+import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.AnimatedValue;
 import com.supermartijn642.papyrus.api.screen.AnimationClock;
 import com.supermartijn642.papyrus.api.screen.DrawContext;
+import com.supermartijn642.papyrus.api.screen.KeyInput;
+import com.supermartijn642.papyrus.api.screen.Keys;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
+import com.supermartijn642.papyrus.api.screen.Narration;
 import com.supermartijn642.papyrus.api.screen.Rect;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
@@ -162,5 +166,28 @@ public final class WireframePreview extends PreviewWidget {
     @Override
     public boolean mouseReleased(MouseInput input){
         return this.spin.endDrag();
+    }
+
+    @Override
+    public boolean isFocusable(){
+        return this.isVisible();
+    }
+
+    @Override
+    public boolean keyPressed(KeyInput input){
+        if(!this.isFocused() || input.hasControl() || input.hasAlt() || input.hasShift())
+            return false;
+        if(input.is(Keys.LEFT) || input.is(Keys.RIGHT))
+            this.spin.turnBy(input.is(Keys.LEFT) ? -Spin.KEY_STEP : Spin.KEY_STEP, 0);
+        else if(input.is(Keys.UP) || input.is(Keys.DOWN))
+            this.spin.turnBy(0, input.is(Keys.UP) ? -Spin.KEY_STEP : Spin.KEY_STEP);
+        else
+            return false;
+        return true;
+    }
+
+    @Override
+    public void narrate(Narration narration){
+        narration.usage(Message.translatable("papyrus.widget.usage.turn_tilt", "Arrow keys turn and tilt it"));
     }
 }
