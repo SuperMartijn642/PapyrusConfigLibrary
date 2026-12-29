@@ -14,10 +14,12 @@ import com.supermartijn642.papyrus.api.screen.Rect;
 import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.api.screen.editor.ValueEditor;
+import com.supermartijn642.papyrus.core.screen.editor.Durations;
 import com.supermartijn642.papyrus.core.screen.model.Editability;
 import com.supermartijn642.papyrus.core.screen.model.ValueEdit;
 import com.supermartijn642.papyrus.core.screen.widget.IconButton;
 import com.supermartijn642.papyrus.core.screen.widget.Icons;
+import com.supermartijn642.papyrus.core.screen.widget.NarrationScope;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
 import com.supermartijn642.papyrus.core.screen.widget.TooltipAnchor;
@@ -32,7 +34,7 @@ import java.util.List;
  * panel the row is compact and only shows the name. Wide editors, and editors that don't fit in a narrow row, go below
  * the name.
  */
-final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor {
+final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor, NarrationScope {
 
     static final int INDENT = 10;
     /**
@@ -485,6 +487,8 @@ final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor {
         Message description = this.edit.getDescription();
         if(description != null && !compact)
             tooltip.add(description);
+        if(!compact && this.edit.getEditability() != Editability.SERVER_ONLY)
+            tooltip.addAll(Durations.hints(this.edit.getType(), this.edit.getValue(), this.edit.isEditable()));
         if(fixedNotDefault)
             tooltip.add(RowText.notDefault(this.edit));
         return tooltip;
@@ -501,6 +505,11 @@ final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor {
             return true;
         }
         return false;
+    }
+
+    @Override
+    public Message getNarrationName(Widget child){
+        return this.edit.getName();
     }
 
     @Override
