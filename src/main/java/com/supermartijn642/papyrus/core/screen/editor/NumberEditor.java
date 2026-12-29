@@ -25,6 +25,11 @@ public class NumberEditor<N extends Number> extends EditorWidget<N> {
      */
     private static final Map<EditorContext<?>,Number> LAST_NORMAL = new WeakHashMap<>();
 
+    /**
+     * What the stepper shows while the special number is picked, as the chip beside it has the name.
+     */
+    private static final String NO_NUMBER = "\u2013";
+
     private final NumberType<N> numberType;
     private final TextEditor<N> text;
     private final Slider slider;
@@ -159,19 +164,13 @@ public class NumberEditor<N extends Number> extends EditorWidget<N> {
         }
         if(this.stepper != null){
             this.stepper.setDimmed(special);
-            this.stepper.setValue(value.doubleValue(), special ? this.specialText() : this.numberType.toText(value));
+            this.stepper.setValue(value.doubleValue(), special ? NO_NUMBER : this.numberType.toText(value));
         }else{
             this.slider.showAlternative(special);
             // The slider clamps with Math.max and Math.min, which let NaN through
             if(!special && !Double.isNaN(value.doubleValue()))
                 this.slider.setValue(value.doubleValue());
         }
-    }
-
-    private String specialText(){
-        ScreenContext context = this.getContext();
-        Message label = this.numberType.getSpecialLabel();
-        return context == null ? label.getText() : context.getText().translate(label);
     }
 
     @Override
@@ -183,9 +182,6 @@ public class NumberEditor<N extends Number> extends EditorWidget<N> {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY){
         this.text.setVisible(this.text.needsShowing());
-        // The label is only translated once the editor is on the screen
-        if(this.stepper != null && this.numberType.isSpecial(this.editContext.getValue()))
-            this.stepper.setValue(this.editContext.getValue().doubleValue(), this.specialText());
         super.render(context, mouseX, mouseY);
     }
 }

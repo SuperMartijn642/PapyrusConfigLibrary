@@ -52,6 +52,7 @@ public class RangeSlider extends WidgetBase {
 
     private static final int PREFERRED_WIDTH = 124;
     private static final int VALUE_WIDTH = 48;
+    private static final int MINIMUM_TRACK_WIDTH = 56;
     private static final int KNOB_WIDTH = 8, KNOB_HEIGHT = 10;
     private static final int TRACK_HEIGHT = 4;
     private static final int KNOB_MILLIS = 70;
@@ -207,7 +208,8 @@ public class RangeSlider extends WidgetBase {
 
     @Override
     public int getMinimumWidth(){
-        return 3 * KNOB_WIDTH + this.valueWidth();
+        // Room to tell the knobs apart and to grab each of them
+        return MINIMUM_TRACK_WIDTH + this.valueWidth();
     }
 
     @Override

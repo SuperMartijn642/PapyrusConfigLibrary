@@ -155,6 +155,9 @@ public class PairEditor<T> extends EditorWidget<T> {
 
         @Override
         public void arrange(List<? extends Widget> children, Rect area){
+            // While the editor is being filled
+            if(children.size() < 3)
+                return;
             int separator = Math.min(children.get(1).getPreferredWidth(), area.width());
             int fields = Math.max(0, area.width() - separator - 2 * Theme.GAP);
             int first = (fields + 1) / 2;
