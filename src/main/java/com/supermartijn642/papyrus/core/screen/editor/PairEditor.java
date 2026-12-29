@@ -2,7 +2,9 @@ package com.supermartijn642.papyrus.core.screen.editor;
 
 import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.DrawContext;
-import com.supermartijn642.papyrus.api.screen.Layouts;
+import com.supermartijn642.papyrus.api.screen.Layout;
+import com.supermartijn642.papyrus.api.screen.Rect;
+import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.api.screen.editor.EditorContext;
 import com.supermartijn642.papyrus.core.screen.widget.Label;
 import com.supermartijn642.papyrus.core.screen.widget.TextField;
@@ -26,11 +28,11 @@ public class PairEditor<T> extends EditorWidget<T> {
      * @param separator the text between the two numbers in the type's text form
      */
     public PairEditor(EditorContext<T> editContext, String separator, Message firstHint, Message secondHint){
-        super(editContext, Layouts.row(Theme.GAP, 1, 0, 1));
+        super(editContext, new PairLayout());
         this.separator = separator;
-        this.first = this.add(new TextField(firstHint));
+        this.first = this.add(new TextField(firstHint).name(firstHint));
         this.add(new Label(Message.literal(separator)));
-        this.second = this.add(new TextField(secondHint));
+        this.second = this.add(new TextField(secondHint).name(secondHint));
         for(TextField field : List.of(this.first, this.second)){
             field.responder(text -> this.typed());
             field.focusListener(this::focusChanged);
@@ -119,5 +121,49 @@ public class PairEditor<T> extends EditorWidget<T> {
     private boolean showsValue(T value){
         TextParsing.Result<T> result = TextParsing.tryParse(this.editContext.getType(), this.joined());
         return result.isValid() && this.editContext.getType().areEqual(result.value(), value);
+    }
+
+    /**
+     * A field, the separator and a field. Unlike a row, the fields go below their minimum width when there is no room, so
+     * that nothing is drawn outside the pair.
+     */
+    private static final class PairLayout implements Layout {
+
+        @Override
+        public int getPreferredWidth(List<? extends Widget> children){
+            int width = Theme.GAP * Math.max(0, children.size() - 1);
+            for(Widget child : children)
+                width += child.getPreferredWidth();
+            return width;
+        }
+
+        @Override
+        public int getMinimumWidth(List<? extends Widget> children){
+            int width = Theme.GAP * Math.max(0, children.size() - 1);
+            for(Widget child : children)
+                width += Math.min(child.getPreferredWidth(), child.getMinimumWidth());
+            return width;
+        }
+
+        @Override
+        public int getPreferredHeight(List<? extends Widget> children, int width){
+            int height = 0;
+            for(Widget child : children)
+                height = Math.max(height, child.getPreferredHeight(child.getPreferredWidth()));
+            return height;
+        }
+
+        @Override
+        public void arrange(List<? extends Widget> children, Rect area){
+            int separator = Math.min(children.get(1).getPreferredWidth(), area.width());
+            int fields = Math.max(0, area.width() - separator - 2 * Theme.GAP);
+            int first = (fields + 1) / 2;
+            int x = area.x();
+            children.get(0).setBounds(new Rect(x, area.y(), first, area.height()));
+            x += first + Theme.GAP;
+            children.get(1).setBounds(new Rect(x, area.y(), separator, area.height()));
+            x += separator + Theme.GAP;
+            children.get(2).setBounds(new Rect(x, area.y(), fields - first, area.height()));
+        }
     }
 }
