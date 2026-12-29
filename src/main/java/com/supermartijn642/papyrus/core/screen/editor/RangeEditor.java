@@ -6,9 +6,11 @@ import com.supermartijn642.papyrus.api.screen.editor.EditorContext;
 import com.supermartijn642.papyrus.api.screen.editor.ValueEditor;
 import com.supermartijn642.papyrus.api.value.DoubleRange;
 import com.supermartijn642.papyrus.api.value.IntRange;
+import com.supermartijn642.papyrus.api.value.IntRangeWithDefault;
 import com.supermartijn642.papyrus.core.screen.widget.RangeSlider;
 import com.supermartijn642.papyrus.core.types.DoubleRangeType;
 import com.supermartijn642.papyrus.core.types.IntRangeType;
+import com.supermartijn642.papyrus.core.types.IntRangeWithDefaultType;
 
 import java.math.BigDecimal;
 import java.util.function.BiFunction;
@@ -25,19 +27,31 @@ final class RangeEditor<T> extends EditorWidget<T> {
      */
     static <T> ValueEditor<T> create(EditorContext<T> context, PairEditor<T> text){
         Object type = context.getType();
-        if(type instanceof IntRangeType range && NumberLogic.sliderFits(range.getLowest(), range.getHighest())){
+        if(type instanceof IntRangeType range && NumberLogic.sliderFits(range.getLowest(), range.getHighest(), 1)){
             //noinspection unchecked
             return (ValueEditor<T>)new RangeEditor<IntRange>((EditorContext<IntRange>)(EditorContext<?>)context,
                 (PairEditor<IntRange>)(PairEditor<?>)text, range.getLowest(), range.getHighest(), 1, IntRange::min, IntRange::max,
                 (low, high) -> new IntRange((int)Math.round(low), (int)Math.round(high)));
         }
-        if(type instanceof DoubleRangeType range && NumberLogic.sliderFits(range.getLowest(), range.getHighest())){
+        if(type instanceof DoubleRangeType range
+            && NumberLogic.sliderFits(range.getLowest(), range.getHighest(), NumberLogic.decimalStep(range.getHighest() - range.getLowest()))){
             //noinspection unchecked
             return (ValueEditor<T>)new RangeEditor<DoubleRange>((EditorContext<DoubleRange>)(EditorContext<?>)context,
                 (PairEditor<DoubleRange>)(PairEditor<?>)text, range.getLowest(), range.getHighest(),
                 NumberLogic.decimalStep(range.getHighest() - range.getLowest()), DoubleRange::min, DoubleRange::max, DoubleRange::new);
         }
         return text;
+    }
+
+    /**
+     * How a range with a default is edited: a slider with two knobs and a pin for the default, or a single text field
+     * when the limits are too far apart for a slider or there's no room for it.
+     */
+    static ValueEditor<IntRangeWithDefault> createWithDefault(EditorContext<IntRangeWithDefault> context, IntRangeWithDefaultType type,
+                                                              boolean cell){
+        if(cell || !NumberLogic.sliderFits(type.getLowest(), type.getHighest(), 1))
+            return new TextEditor<>(context);
+        return new RangeWithDefaultEditor(context, type);
     }
 
     private final double lowest, highest, step;
