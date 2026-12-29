@@ -14,6 +14,7 @@ import com.supermartijn642.papyrus.core.types.DoubleRangeType;
 import com.supermartijn642.papyrus.core.types.EnumType;
 import com.supermartijn642.papyrus.core.types.FilterType;
 import com.supermartijn642.papyrus.core.types.IntRangeType;
+import com.supermartijn642.papyrus.core.types.IntRangeWithDefaultType;
 import com.supermartijn642.papyrus.core.types.ListType;
 import com.supermartijn642.papyrus.core.types.NumberType;
 import com.supermartijn642.papyrus.core.types.RegistryType;
@@ -97,6 +98,8 @@ public final class BuiltinEditors {
             return EditorKind.INT_RANGE;
         if(type instanceof DoubleRangeType)
             return EditorKind.DOUBLE_RANGE;
+        if(type instanceof IntRangeWithDefaultType)
+            return EditorKind.INT_RANGE_WITH_DEFAULT;
         if(type instanceof SizeType)
             return EditorKind.SIZE;
         return EditorKind.TEXT;
@@ -120,6 +123,8 @@ public final class BuiltinEditors {
             case COMPOUND -> cell ? new TextEditor<T>(context)
                 : (ValueEditor<T>)new CompoundEditor((EditorContext)context, (CompoundInfo)type);
             case INT_RANGE, DOUBLE_RANGE -> cell ? rangeFields(context) : RangeEditor.create(context, rangeFields(context));
+            case INT_RANGE_WITH_DEFAULT -> (ValueEditor<T>)RangeEditor.createWithDefault((EditorContext)context,
+                (IntRangeWithDefaultType)type, cell);
             case SIZE -> new PairEditor<T>(context, "x", Message.translatable("papyrus.editor.size.rows", "Rows"),
                 Message.translatable("papyrus.editor.size.columns", "Columns"));
         };
@@ -140,7 +145,7 @@ public final class BuiltinEditors {
     private static <E extends Enum<E>> List<Choice<E>> enumChoices(EnumType<E> type){
         List<Choice<E>> choices = new ArrayList<>();
         for(E constant : type.getConstants())
-            choices.add(new Choice<>(constant, Message.literal(type.toText(constant))));
+            choices.add(new Choice<>(constant, type.getName(constant)));
         return choices;
     }
 
