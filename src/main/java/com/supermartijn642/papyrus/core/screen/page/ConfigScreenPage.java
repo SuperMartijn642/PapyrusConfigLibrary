@@ -47,6 +47,7 @@ import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.TabBar;
 import com.supermartijn642.papyrus.core.screen.widget.TextField;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
+import com.supermartijn642.papyrus.core.screen.widget.WidgetText;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
@@ -173,10 +174,13 @@ public class ConfigScreenPage extends WidgetBase {
     private final Map<ValueEdit<?>,ValueRow> valueRows = new HashMap<>();
     private final Map<SectionNode,ListRows.SectionHeader> sectionHeaders = new HashMap<>();
     private final Map<SectionNode,TableRow> tableRows = new HashMap<>();
+    private final Map<SectionNode,Integer> tableWidths = new HashMap<>();
     private final Map<SectionNode,ListPreview> listPreviews = new HashMap<>();
     private final Map<SectionNode,ListRows.GroupHeader> notAvailableHeaders = new HashMap<>();
     private final Map<ValueEdit<?>,ListRows.ServerOnlyValue> serverOnlyRows = new HashMap<>();
     private ListRows.GroupHeader serverOnlyHeader;
+    private final Map<ConfigTab,ListRows.OtherTab> otherTabRows = new HashMap<>();
+    private List<ListRows.OtherTabLine<ConfigTab>> otherTabLines = List.of();
     private final ListRows.TabNote remoteNote = ListRows.remoteNote(), allWorldsNote = ListRows.allWorldsNote();
     private final Map<ValueEdit<?>,List<ValueEditor<?>>> editors = new HashMap<>();
     // The defaults that the editors of the open world's values were last shown with
@@ -520,10 +524,24 @@ public class ConfigScreenPage extends WidgetBase {
     }
 
     /**
-     * Takes every value back to what is saved, as one undo step.
+     * Asks, and then takes every value back to what is saved, as one undo step.
      */
     private void discard(){
-        this.runEdit(this.session::revertAll);
+        int count = this.session.countChanged();
+        if(count == 0 || this.getContext() == null)
+            return;
+        Message text = count == 1
+            ? PageDialogs.text("discard.text_one", "This takes 1 value back to what is saved. Undo brings it back until you close the screen.")
+            : PageDialogs.text("discard.text", "This takes %s values back to what is saved. Undo brings them back until you close the screen.", count);
+        PageDialogs.open(this.getContext(),
+            PageDialogs.text("discard.title", "Discard your changes?"),
+            PageDialogs.paragraphs(List.of(text)),
+            List.of(
+                new PageDialogs.Action(PageDialogs.text("unsaved.keep_editing", "Keep editing"), null),
+                new PageDialogs.Action(count == 1
+                    ? PageDialogs.text("discard.confirm_one", "Discard 1 change")
+                    : PageDialogs.text("discard.confirm", "Discard %s changes", count), () -> this.runEdit(this.session::revertAll))
+            ), 0, null);
     }
 
     void resetValue(ValueEdit<?> edit){
@@ -649,6 +667,7 @@ public class ConfigScreenPage extends WidgetBase {
             table.forEachCell(this::releaseEditor);
         }
         this.tableRows.clear();
+        this.tableWidths.clear();
         // The rows can be the same while their tables aren't
         this.rows = List.of();
         this.refresh();
@@ -775,11 +794,36 @@ public class ConfigScreenPage extends WidgetBase {
 
     // Dialogs
 
+    /**
+     * The value's name, after the name of its row for a value of a table category.
+     */
+    Message getTitle(ValueEdit<?> edit){
+        Message row = findTableRowName(this.getTabRoot(), edit);
+        return row == null ? edit.getName() : WidgetText.value(row, edit.getName());
+    }
+
+    private static Message findTableRowName(SectionNode section, ValueEdit<?> edit){
+        for(SectionNode child : section.getChildren()){
+            if(section.isTable() && child.getValues().contains(edit))
+                return child.getName();
+            Message name = findTableRowName(child, edit);
+            if(name != null)
+                return name;
+        }
+        return null;
+    }
+
+    private int getTableWidth(SectionNode section, int depth){
+        // Editors are only made to ask what they need, once per table
+        return this.tableWidths.computeIfAbsent(section,
+            table -> TableRow.requiredWidth(this.tree, table, depth, this.advanced, edit -> createTypedEditor(edit).getMinimumWidth()));
+    }
+
     void showDetails(ValueEdit<?> edit){
         this.select(edit);
         if(this.hasDetailsPane() || this.getContext() == null)
             return;
-        PageDialogs.open(this.getContext(), edit.getName(), new DetailsPane(this, edit),
+        PageDialogs.open(this.getContext(), this.getTitle(edit), new DetailsPane(this, edit),
             List.of(new PageDialogs.Action(PageDialogs.text("close", "Close"), null)), 0, null);
     }
 
@@ -945,7 +989,8 @@ public class ConfigScreenPage extends WidgetBase {
             .collapsed(closed)
             .notAvailableExpanded(openGroups)
             .serverOnlyExpanded(this.serverOnlyExpanded || this.folds.containsKey(this.serverOnlyHeader))
-            .layout(this.geometry.mode() != PageGeometry.Mode.NARROW, this.geometry.list().width() - ScrollPanel.BAR_SPACE - 2 * ValueList.SECTION_INSET);
+            .layout(this.geometry.mode() != PageGeometry.Mode.NARROW, this.geometry.list().width() - ScrollPanel.BAR_SPACE - 2 * ValueList.SECTION_INSET)
+            .tableWidth(this::getTableWidth);
         if(!query.isEmpty()){
             int hiddenAdvanced = 0;
             for(SearchResult result : this.searchIndex.search(query, this.tab, this.advanced)){
@@ -966,6 +1011,7 @@ public class ConfigScreenPage extends WidgetBase {
         }
 
         this.updateBadges(query);
+        this.updateTabCounts();
         this.outline.update(tabRoot, this.advanced);
 
         List<SectionNode> previewSections = new ArrayList<>();
@@ -974,9 +1020,11 @@ public class ConfigScreenPage extends WidgetBase {
                 && this.canShowPreview(row.section()))
                 previewSections.add(row.section());
         }
-        if(!rows.equals(this.rows) || !previewSections.equals(this.previewSections)){
+        List<ListRows.OtherTabLine<ConfigTab>> otherTabs = this.otherTabs();
+        if(!rows.equals(this.rows) || !previewSections.equals(this.previewSections) || !otherTabs.equals(this.otherTabLines)){
             this.rows = rows;
             this.previewSections = previewSections;
+            this.otherTabLines = otherTabs;
             this.jumpTarget = null;
             List<Widget> widgets = new ArrayList<>();
             if(this.session.isRemote() && this.tab == ConfigTab.SERVER)
@@ -989,6 +1037,11 @@ public class ConfigScreenPage extends WidgetBase {
                 widgets.add(this.createRow(row));
                 if(row.kind() == PageRow.Kind.SECTION && previewSections.contains(row.section()))
                     widgets.add(this.listPreviews.computeIfAbsent(row.section(), section -> new ListPreview(this, section)).getSpace());
+            }
+            for(ListRows.OtherTabLine<ConfigTab> line : otherTabs){
+                ListRows.OtherTab widget = this.otherTabRows.computeIfAbsent(line.tab(), tab -> new ListRows.OtherTab(() -> this.openOtherTab(tab)));
+                widget.setText(line.text(this.getTabName(line.tab())));
+                widgets.add(widget);
             }
             widgets.add(this.listEnd);
             for(SectionNode section : previewSections)
@@ -1012,6 +1065,51 @@ public class ConfigScreenPage extends WidgetBase {
         this.listContent.relayout();
         this.listPanel.relayout();
         this.updateControls();
+    }
+
+    /**
+     * The number of settings the tab's list has with Advanced on or off.
+     */
+    private int countSettings(ConfigTab tab, boolean advanced){
+        int count = RowFlattener.countValues(this.tree, this.session.getRoot(tab), advanced);
+        for(ValueEdit<?> edit : this.session.getServerOnly(tab)){
+            if(advanced || !this.tree.isAdvancedValue(edit))
+                count++;
+        }
+        return count;
+    }
+
+    /**
+     * What the lines at the end of the list say about the other tabs. None while searching, when the tabs show the counts
+     * of matches.
+     */
+    private List<ListRows.OtherTabLine<ConfigTab>> otherTabs(){
+        if(this.isSearching())
+            return List.of();
+        List<ListRows.OtherTabLine<ConfigTab>> lines = new ArrayList<>();
+        for(ConfigTab tab : this.tabs){
+            if(tab == this.tab)
+                continue;
+            // A tab with only advanced settings still gets its line
+            boolean advanced = this.advanced || this.countSettings(tab, false) == 0;
+            int count = this.countSettings(tab, advanced);
+            if(count == 0)
+                continue;
+            List<Message> categories = new ArrayList<>();
+            for(SectionNode child : this.session.getRoot(tab).getChildren()){
+                if((advanced || !child.isAdvanced()) && RowFlattener.countValues(this.tree, child, advanced) > 0)
+                    categories.add(child.getName());
+            }
+            lines.add(new ListRows.OtherTabLine<>(tab, count, categories));
+        }
+        return lines;
+    }
+
+    private void openOtherTab(ConfigTab tab){
+        this.showTab(tab);
+        // The line is gone with the list it was in, so the tabs take the focus
+        if(this.getContext() != null)
+            this.getContext().setFocus(this.tabBar);
     }
 
     private boolean isInRows(ValueEdit<?> edit){
@@ -1102,6 +1200,16 @@ public class ConfigScreenPage extends WidgetBase {
                     text = PageDialogs.text("empty", "Nothing to show");
                 return new ListRows.Empty(text);
             }
+        }
+    }
+
+    private void updateTabCounts(){
+        if(this.tabs.size() <= 1)
+            return;
+        // While searching the badges count the matches, a second number would only confuse
+        for(ConfigTab tab : this.tabs){
+            int count = this.countSettings(tab, this.advanced);
+            this.tabBar.setCount(tab, this.isSearching() || count == 0 ? null : Integer.valueOf(count));
         }
     }
 
@@ -1263,11 +1371,23 @@ public class ConfigScreenPage extends WidgetBase {
         return 300;
     }
 
+    /**
+     * The sidebar width at which the mod's name and the names of every tab's sections fit. Asked when the screen is laid
+     * out, so switching tabs moves nothing.
+     */
+    private int getWantedSidebarWidth(){
+        int wanted = this.header.getNeededWidth(this.getTextMetrics()) + PageGeometry.HEADER_SPACE;
+        for(ConfigTab tab : this.tabs)
+            wanted = Math.max(wanted, this.outline.getNeededWidth(this.session.getRoot(tab)) + PageGeometry.OUTLINE_SPACE);
+        return wanted;
+    }
+
     @Override
     protected void onBoundsChanged(Rect oldBounds){
         Rect bounds = this.getBounds();
         PageGeometry.Mode oldMode = this.geometry == null ? null : this.geometry.mode();
-        this.geometry = PageGeometry.compute(bounds, this.tabs.size() > 1);
+        this.geometry = PageGeometry.compute(bounds, this.tabs.size() > 1,
+            PageGeometry.modeFor(bounds.width()).hasSidebar() ? this.getWantedSidebarWidth() : 0);
         PageGeometry.Mode mode = this.geometry.mode();
         if(mode != oldMode){
             this.outline.setVisible(mode.hasSidebar());
