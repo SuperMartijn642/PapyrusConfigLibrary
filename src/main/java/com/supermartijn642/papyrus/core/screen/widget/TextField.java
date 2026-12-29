@@ -37,6 +37,10 @@ public class TextField extends WidgetBase {
      */
     private static final int CLEAR_WIDTH = 14;
     private static final long BLINK_MILLIS = 530;
+    /**
+     * The space before a suffix, and the least space before a note.
+     */
+    private static final int SUFFIX_GAP = 3, NOTE_GAP = 10;
 
     private final Message hint;
     private Message name;
@@ -50,13 +54,44 @@ public class TextField extends WidgetBase {
     private Consumer<Boolean> focusListener = focused -> {
     };
     private Runnable submitListener;
+    private Annotation annotation;
     private ResourceLocation icon;
     private boolean invalid, editable = true, dragging, clearable, drawn;
     private int scrollOffset;
     private long blinkStart;
 
+    /**
+     * What belongs to a text without being part of it, such as the unit of a number.
+     */
+    public interface Annotation {
+
+        /**
+         * A grayer text right after the typed one, or an empty string.
+         */
+        String suffix(String text);
+
+        /**
+         * A grayer text at the end of the field while it has focus, or an empty string.
+         */
+        String note(String text);
+
+        /**
+         * The text as the narrator reads it.
+         */
+        Message narrated(String text);
+    }
+
     public TextField(Message hint){
         this.hint = Objects.requireNonNull(hint);
+    }
+
+    public TextField annotation(Annotation annotation){
+        this.annotation = annotation;
+        return this;
+    }
+
+    private String suffix(String text){
+        return this.annotation == null || text.isEmpty() ? "" : this.annotation.suffix(text);
     }
 
     public TextModel getModel(){
@@ -219,12 +254,19 @@ public class TextField extends WidgetBase {
             return false;
         if(!this.isEnabled())
             return true;
+        boolean gainsFocus = !this.isFocused();
         Controls.requestFocus(this);
         if(this.isOverClearButton(input.x(), input.y())){
             Controls.playClick(this);
             this.model.selectAll();
             if(this.model.delete(0, false))
                 this.changed();
+            return true;
+        }
+        // A number with a unit is most often replaced as a whole
+        if(gainsFocus && !doubleClick && !input.hasShift() && !this.suffix(this.model.getText()).isEmpty()){
+            this.model.selectAll();
+            this.restartBlink();
             return true;
         }
         this.dragging = true;
@@ -439,8 +481,10 @@ public class TextField extends WidgetBase {
         String text = this.model.getText();
         int textY = Controls.centerTextY(context, bounds.y(), bounds.height());
         int cursorX = metrics.width(text.substring(0, this.model.getCursor()));
+        String suffix = this.suffix(text);
+        int textWidth = metrics.width(text), annotatedWidth = textWidth + (suffix.isEmpty() ? 0 : SUFFIX_GAP + metrics.width(suffix));
         // Without focus the start of the text says more than the place the cursor was left
-        this.scrollOffset = focused ? this.fitScroll(metrics.width(text), cursorX, inner.width()) : 0;
+        this.scrollOffset = focused ? this.fitScroll(annotatedWidth, cursorX, inner.width()) : 0;
 
         context.pushClip(inner);
         int originX = inner.x() - this.scrollOffset;
@@ -453,6 +497,15 @@ public class TextField extends WidgetBase {
             context.text(metrics.shorten(metrics.translate(this.hint), inner.width()), inner.x(), textY, Theme.TEXT_MUTED, false);
         else
             context.text(text, originX, textY, this.invalid ? Theme.TEXT_INVALID : Theme.TEXT, false);
+        if(!suffix.isEmpty())
+            context.text(suffix, originX + textWidth + SUFFIX_GAP, textY, Theme.TEXT_MUTED, false);
+        if(focused && this.annotation != null && !this.invalid && !text.isEmpty()){
+            String note = this.annotation.note(text);
+            int noteWidth = note.isEmpty() ? 0 : metrics.width(note);
+            // Only where it doesn't come near the text
+            if(noteWidth > 0 && annotatedWidth + NOTE_GAP + noteWidth <= inner.width())
+                context.text(note, inner.right() - noteWidth, textY, Theme.TEXT_DISABLED, false);
+        }
         if(focused && enabled && ((clock.getMillis() - this.blinkStart) / BLINK_MILLIS) % 2 == 0)
             context.fill(originX + cursorX, textY - 1, 1, metrics.lineHeight(), Theme.TEXT);
         context.popClip();
@@ -473,7 +526,7 @@ public class TextField extends WidgetBase {
     @Override
     public void narrate(Narration narration){
         String text = this.model.getText();
-        Message title = text.isEmpty() ? this.hint : Message.literal(text);
+        Message title = text.isEmpty() ? this.hint : this.annotation != null ? this.annotation.narrated(text) : Message.literal(text);
         if(this.name != null)
             title = text.isEmpty() ? this.name : WidgetText.value(this.name, title);
         if(this.invalid)

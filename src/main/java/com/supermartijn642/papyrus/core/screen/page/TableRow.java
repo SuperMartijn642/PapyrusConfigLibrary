@@ -17,6 +17,7 @@ import com.supermartijn642.papyrus.core.screen.model.SectionNode;
 import com.supermartijn642.papyrus.core.screen.model.ValueEdit;
 import com.supermartijn642.papyrus.core.screen.widget.ChildDescriber;
 import com.supermartijn642.papyrus.core.screen.widget.IconButton;
+import com.supermartijn642.papyrus.core.screen.widget.NarrationScope;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
 import com.supermartijn642.papyrus.core.screen.widget.TooltipAnchor;
@@ -33,7 +34,7 @@ import java.util.function.ToIntFunction;
  * editor per column. A column is at least as wide as its editors need, and the row names get the room the columns don't
  * use. A cell that isn't its default has a reset button, or a mark when the column has no room for one.
  */
-final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, ChildDescriber {
+final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, ChildDescriber, NarrationScope {
 
     private static final int CELL_PADDING = 4;
     private static final int LINE_HEIGHT = 26;
@@ -49,6 +50,7 @@ final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, 
     private final List<Column> columns = new ArrayList<>();
     private final List<Line> lines = new ArrayList<>();
     private int depth;
+    private boolean compact;
     private int headerHeight;
     private boolean rendered;
     private int mouseX = Integer.MIN_VALUE, mouseY = Integer.MIN_VALUE;
@@ -83,12 +85,16 @@ final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, 
         }
     }
 
-    TableRow(ConfigScreenPage page, SectionNode section, int depth, boolean advanced){
+    /**
+     * @param compact whether the cells use small editors, as the normal ones don't fit next to each other
+     */
+    TableRow(ConfigScreenPage page, SectionNode section, int depth, boolean advanced, boolean compact){
         super(new TableLayout());
         ((TableLayout)this.getLayout()).table = this;
         this.page = page;
         this.section = section;
         this.depth = depth;
+        this.compact = compact;
         SessionTree tree = page.getTree();
         List<SectionNode> rows = RowFlattener.tableRows(tree, section, advanced);
         for(String key : RowFlattener.tableColumns(tree, section, advanced)){
@@ -114,7 +120,7 @@ final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, 
                     .size(RESET_SIZE).tint(Theme.CORAL);
                 reset.spinOnPress();
                 reset.setVisible(false);
-                ValueEditor<?> editor = this.add(page.createEditor(edit));
+                ValueEditor<?> editor = this.add(page.createEditor(edit, compact));
                 this.add(reset);
                 line.cells.add(new Cell(edit, editor, edit.isEditable(), new AnimatedValue(0, 160, true), reset,
                     new AnimatedValue(0, 140, true)));
@@ -245,17 +251,30 @@ final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, 
                 changed |= cell.edit().isEditable() != cell.editable();
             }
         }
-        if(!changed)
+        if(changed)
+            this.remakeEditors(false);
+    }
+
+    void setCompact(boolean compact){
+        if(this.compact == compact)
             return;
+        this.compact = compact;
+        this.remakeEditors(true);
+    }
+
+    /**
+     * @param all whether to remake every editor rather than those whose value became editable or stopped being it
+     */
+    private void remakeEditors(boolean all){
         this.clear();
         for(Line line : this.lines){
             for(int i = 0; i < line.cells.size(); i++){
                 Cell cell = line.cells.get(i);
                 if(cell.editor() == null)
                     continue;
-                if(cell.edit().isEditable() != cell.editable()){
+                if(all || cell.edit().isEditable() != cell.editable()){
                     this.page.releaseEditor(cell.edit(), cell.editor());
-                    cell = new Cell(cell.edit(), this.page.createEditor(cell.edit()), cell.edit().isEditable(), cell.dimmed(),
+                    cell = new Cell(cell.edit(), this.page.createEditor(cell.edit(), this.compact), cell.edit().isEditable(), cell.dimmed(),
                         cell.reset(), cell.resetShown());
                     line.cells.set(i, cell);
                 }
@@ -582,17 +601,6 @@ final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, 
     }
 
     @Override
-    public Message describeNarration(Widget child){
-        for(Line line : this.lines){
-            for(Cell cell : line.cells){
-                if(cell.editor() != null && (cell.reset() == child || ValueRow.containsWidget(cell.editor(), child)))
-                    return this.title(cell);
-            }
-        }
-        return null;
-    }
-
-    @Override
     public boolean mouseClicked(MouseInput input, boolean doubleClick){
         Cell cell = this.cellAt(input.x(), input.y());
         boolean used = super.mouseClicked(input, doubleClick);
@@ -601,6 +609,17 @@ final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, 
             return true;
         }
         return used;
+    }
+
+    @Override
+    public Message getNarrationName(Widget child){
+        for(Line line : this.lines){
+            for(Cell cell : line.cells){
+                if(cell.editor() != null && (cell.reset() == child || cell.editor() == child))
+                    return this.title(cell);
+            }
+        }
+        return null;
     }
 
     @Override

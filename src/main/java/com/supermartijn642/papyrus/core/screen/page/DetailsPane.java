@@ -13,6 +13,7 @@ import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.api.screen.WidgetBase;
 import com.supermartijn642.papyrus.core.screen.WorldState;
+import com.supermartijn642.papyrus.core.screen.editor.Durations;
 import com.supermartijn642.papyrus.core.screen.model.Editability;
 import com.supermartijn642.papyrus.core.screen.model.SectionNode;
 import com.supermartijn642.papyrus.core.screen.model.ValueEdit;
@@ -154,6 +155,10 @@ final class DetailsPane extends WidgetBase {
             String value = RowText.valueText(edit, false, SHOWN_VALUE_LENGTH);
             if(value.length() > LONG_VALUE_LENGTH)
                 y = write(pieces, text, Message.literal(value), 0, y + BLOCK_GAP, width, Theme.TEXT);
+        }
+        if(!serverOnly){
+            for(Message hint : Durations.hints(edit.getType(), edit.getValue(), edit.isEditable()))
+                y = write(pieces, text, hint, 0, y + BLOCK_GAP, width, Theme.TEXT_MUTED);
         }
 
         int before = pieces.size(), end = y;
