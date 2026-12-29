@@ -110,6 +110,13 @@ final class DetailsPane extends WidgetBase {
         return this.fixed != null ? this.fixed : this.page.getSelected();
     }
 
+    /**
+     * Whether the keyboard is in the preview.
+     */
+    boolean hasPreviewFocus(){
+        return this.preview.hasKeyboardFocus();
+    }
+
     private Content content(TextMetrics text, int width){
         ValueEdit<?> edit = this.getEdit();
         return edit == null ? this.sectionContent(text, width) : this.valueContent(text, width, edit);
@@ -117,7 +124,7 @@ final class DetailsPane extends WidgetBase {
 
     private Content sectionContent(TextMetrics text, int width){
         List<Piece> pieces = new ArrayList<>();
-        SectionNode section = this.page.getSectionInView();
+        SectionNode section = this.page.getPanelSection();
         // Above the first header, and in lists without headers, the tab itself is in view
         if(section == null)
             section = this.page.getTabRoot();
@@ -328,7 +335,7 @@ final class DetailsPane extends WidgetBase {
         if(this.fixed != null)
             return List.of(this.fixed);
         ValueEdit<?> edit = this.getEdit();
-        return edit != null ? PreviewHost.targetsOf(edit) : PreviewHost.targetsOf(this.page.getSectionInView());
+        return edit != null ? PreviewHost.targetsOf(edit) : PreviewHost.targetsOf(this.page.getPanelSection());
     }
 
     /**
@@ -359,7 +366,7 @@ final class DetailsPane extends WidgetBase {
 
         // New text slides in when the panel changes to another value or section
         ValueEdit<?> edit = this.getEdit();
-        Object showing = edit != null ? edit : this.page.getSectionInView();
+        Object showing = edit != null ? edit : this.page.getPanelSection();
         if(this.drawn && showing != this.shown){
             this.arrival.jump(0);
             this.arrival.set(1, clock);

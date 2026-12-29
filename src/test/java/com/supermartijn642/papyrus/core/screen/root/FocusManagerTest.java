@@ -302,6 +302,37 @@ public class FocusManagerTest {
     }
 
     @Test
+    public void aContainerAndALayerCanPutTheFocusInAnotherOrder(){
+        TestWidget a = button("a"), b = button("b"), last = button("last");
+        class Reversed extends ContainerWidget implements FocusOrder {
+
+            private Reversed(){
+                super(Layouts.column(0));
+            }
+
+            @Override
+            public List<? extends Widget> getFocusChildren(){
+                return this.getChildren().reversed();
+            }
+
+            @Override
+            public void arrangeFocus(List<Widget> order){
+                order.remove(last);
+                order.addFirst(last);
+            }
+        }
+        ContainerWidget root = new Reversed();
+        ContainerWidget inner = container(Layouts.column(0), ArrowNavigation.NONE, a, b);
+        root.add(last);
+        root.add(inner);
+        place(root);
+        FocusManager manager = new FocusManager(root);
+        assertEquals(List.of(last, a, b), manager.getFocusOrder());
+        assertEquals(List.of(root, inner, b), FocusManager.getPath(root, b));
+        assertEquals(List.of(), FocusManager.getPath(inner, last));
+    }
+
+    @Test
     public void settingFocusToNullClearsIt(){
         TestWidget a = button("a");
         ContainerWidget root = place(container(Layouts.column(0), ArrowNavigation.NONE, a));

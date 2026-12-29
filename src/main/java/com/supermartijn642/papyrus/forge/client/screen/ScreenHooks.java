@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.RegisterPictureInPictureRendererEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
@@ -59,9 +60,14 @@ public final class ScreenHooks {
         PapyrusScreens.setPlatform(new ForgeScreenPlatform());
         RegisterKeyMappingsEvent.BUS.addListener(ScreenHooks::onRegisterKeyMappings);
         FMLLoadCompleteEvent.getBus(modBusGroup).addListener(ScreenHooks::onLoadComplete);
+        RegisterPictureInPictureRendererEvent.BUS.addListener(ScreenHooks::onRegisterPictureRenderers);
         ScreenEvent.Init.Post.BUS.addListener(ScreenHooks::onScreenInit);
         ScreenEvent.Opening.BUS.addListener(ScreenHooks::onScreenOpening);
         TickEvent.ClientTickEvent.Post.BUS.addListener(ScreenHooks::onClientTick);
+    }
+
+    private static void onRegisterPictureRenderers(RegisterPictureInPictureRendererEvent event){
+        event.register(new ForgeItemPictureRenderer(event.getBufferSource()));
     }
 
     private static void onRegisterKeyMappings(RegisterKeyMappingsEvent event){

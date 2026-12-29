@@ -11,6 +11,7 @@ import com.supermartijn642.papyrus.api.screen.KeyInput;
 import com.supermartijn642.papyrus.api.screen.Keys;
 import com.supermartijn642.papyrus.api.screen.Layout;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
+import com.supermartijn642.papyrus.api.screen.Narration;
 import com.supermartijn642.papyrus.api.screen.Rect;
 import com.supermartijn642.papyrus.api.screen.ScreenContext;
 import com.supermartijn642.papyrus.api.screen.TextMetrics;
@@ -38,6 +39,11 @@ import com.supermartijn642.papyrus.core.screen.model.SearchIndex;
 import com.supermartijn642.papyrus.core.screen.model.SearchResult;
 import com.supermartijn642.papyrus.core.screen.model.SectionNode;
 import com.supermartijn642.papyrus.core.screen.model.ValueEdit;
+import com.supermartijn642.papyrus.core.screen.preview.CaptionedPreview;
+import com.supermartijn642.papyrus.core.screen.root.FocusManager;
+import com.supermartijn642.papyrus.core.screen.root.FocusOrder;
+import com.supermartijn642.papyrus.core.screen.root.NarrationFrame;
+import com.supermartijn642.papyrus.core.screen.root.NarrationRecord;
 import com.supermartijn642.papyrus.core.screen.root.ScreenRoot;
 import com.supermartijn642.papyrus.core.screen.widget.Dialog;
 import com.supermartijn642.papyrus.core.screen.widget.IconButton;
@@ -64,7 +70,7 @@ import java.util.concurrent.CompletableFuture;
  * the value rows, a details pane beside them and a save bar over them, over one {@link EditSession}. The base widget of its
  * {@link ScreenRoot}; its close handler asks about unsaved changes.
  */
-public class ConfigScreenPage extends WidgetBase {
+public class ConfigScreenPage extends WidgetBase implements FocusOrder, NarrationFrame {
 
     private static final int SEARCH_WIDTH = 150;
     private static final int TOOL_GAP = 2;
@@ -133,12 +139,18 @@ public class ConfigScreenPage extends WidgetBase {
     private int lastMouseX = OUTSIDE, lastMouseY = OUTSIDE;
     private SectionNode sectionInView;
     /**
+     * The section whose header the keyboard went to, until a value is selected or the list is scrolled.
+     */
+    private SectionNode focusedSection;
+    /**
      * The section last jumped to, highlighted until the scroll there ends.
      */
     private SectionNode jumpTarget;
     private double jumpPosition;
     private Dialog unsavedPrompt;
     private Widget lastFocus;
+    // Where Escape goes back to from a preview
+    private Widget focusBeforePreview;
     private boolean dirty = true, indexStale = true, saving, rowsEntering = true;
     /**
      * Whether to close once the running save is done.
@@ -402,14 +414,28 @@ public class ConfigScreenPage extends WidgetBase {
     void select(ValueEdit<?> edit){
         this.selected = edit;
         this.selectedShown = true;
+        this.focusedSection = null;
     }
 
     /**
-     * Selects a value under the mouse, unless the mouse rests there while the keyboard moves through the list.
+     * Selects a value under the mouse, unless the mouse rests there while the keyboard moves through the list, or the
+     * keyboard is in the preview the details pane shows.
      */
     void selectHovered(ValueEdit<?> edit){
-        if(this.pointerActive)
+        if(this.pointerActive && !this.details.hasPreviewFocus())
             this.select(edit);
+    }
+
+    /**
+     * The section the details pane is about while no value is selected: the one whose header the keyboard went to, else
+     * the one in view.
+     */
+    SectionNode getPanelSection(){
+        return this.focusedSection != null ? this.focusedSection : this.sectionInView;
+    }
+
+    String getModName(){
+        return this.modName;
     }
 
     SectionNode getTabRoot(){
@@ -695,11 +721,15 @@ public class ConfigScreenPage extends WidgetBase {
     private void selectTab(ConfigTab tab){
         if(tab == this.tab)
             return;
+        // The pane keeps showing a preview the keyboard is in, which the next tab shouldn't
+        if(this.getContext() != null && this.details.hasPreviewFocus())
+            this.getContext().setFocus(null);
         this.tab = tab;
         this.updateChangedTooltip();
         this.sticky.clear();
         this.searchSticky.clear();
         this.selected = null;
+        this.focusedSection = null;
         this.jumpTarget = null;
         this.rowsEntering = true;
         this.listPanel.getScroll().jumpTo(0);
@@ -799,6 +829,7 @@ public class ConfigScreenPage extends WidgetBase {
         // The section stays the one in view until the list is scrolled again, also when it is too near the end to reach the top
         this.jumpPosition = scroll.getTarget();
         this.sectionInView = section;
+        this.focusedSection = null;
     }
 
     // Dialogs
@@ -1311,6 +1342,8 @@ public class ConfigScreenPage extends WidgetBase {
             return;
         if(context.isKeyboardFocus())
             this.pointerActive = false;
+        if(!this.isInPreview(focus))
+            this.focusBeforePreview = focus;
         for(Widget child : this.listContent.getChildren()){
             if(!isInside(child, focus))
                 continue;
@@ -1320,6 +1353,10 @@ public class ConfigScreenPage extends WidgetBase {
                 ValueEdit<?> edit = table.findEdit(focus);
                 if(edit != null)
                     this.select(edit);
+            }else if(child instanceof ListRows.SectionHeader header && context.isKeyboardFocus()){
+                // So the pane shows the section's preview, which a selected value would keep away
+                this.selected = null;
+                this.focusedSection = header.getSection();
             }
             if(context.isKeyboardFocus())
                 this.scrollClearOfSaveBar(focus);
@@ -1335,6 +1372,66 @@ public class ConfigScreenPage extends WidgetBase {
                 return true;
         }
         return false;
+    }
+
+    private boolean isInPreview(Widget widget){
+        return FocusManager.getPath(this, widget).stream().anyMatch(parent -> parent instanceof PreviewHost);
+    }
+
+    // Keyboard and narrator
+
+    @Override
+    public List<? extends Widget> getFocusChildren(){
+        return this.getChildren();
+    }
+
+    /**
+     * Tab goes from a value to the preview the details pane shows beside it, and from there on to the next value.
+     */
+    @Override
+    public void arrangeFocus(List<Widget> order){
+        if(!this.hasDetailsPane())
+            return;
+        List<Widget> preview = order.stream().filter(widget -> isInside(this.details, widget)).toList();
+        if(preview.isEmpty())
+            return;
+        ValueEdit<?> edit = this.getSelected();
+        Widget after = null;
+        for(Widget child : this.listContent.getChildren()){
+            boolean selected = child instanceof ValueRow valueRow && valueRow.getEdit() == edit
+                || edit == null && child instanceof ListRows.SectionHeader header && header.getSection() == this.focusedSection;
+            TableRow table = edit != null && child instanceof TableRow row ? row : null;
+            if(!selected && table == null)
+                continue;
+            for(Widget widget : order){
+                if(isInside(child, widget) && (table == null || table.findEdit(widget) == edit))
+                    after = widget;
+            }
+        }
+        if(after == null)
+            return;
+        order.removeAll(preview);
+        order.addAll(order.indexOf(after) + 1, preview);
+    }
+
+    /**
+     * Adds the caption of the preview beside or above a value to what its editor says.
+     */
+    @Override
+    public void narrate(Widget widget, Narration narration){
+        NarrationRecord told = NarrationRecord.of(widget);
+        told.addHint(this.captionFor(widget));
+        told.passTo(narration);
+    }
+
+    private Message captionFor(Widget widget){
+        for(Widget child : this.listContent.getChildren()){
+            if(!(child instanceof ValueRow || child instanceof TableRow) || !isInside(child, widget))
+                continue;
+            Widget preview = this.hasDetailsPane() ? this.details : this.listContent.getPreviewOver(child);
+            return preview == null ? null : CaptionedPreview.captionOf(preview);
+        }
+        return null;
     }
 
     private void updateSectionInView(){
@@ -1521,6 +1618,9 @@ public class ConfigScreenPage extends WidgetBase {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY){
         this.pointerActive = true;
+        // Once the list is scrolled the pane is about what's in view again
+        if(this.listPanel.getBounds().contains(mouseX, mouseY))
+            this.focusedSection = null;
         return this.frame.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
@@ -1530,10 +1630,17 @@ public class ConfigScreenPage extends WidgetBase {
     }
 
     /**
-     * Gets the keys nothing focused used: Escape clears the search, then the page's shortcuts.
+     * Gets the keys nothing focused used: Escape leaves a preview or clears the search, then the page's shortcuts.
      */
     @Override
     public boolean keyPressed(KeyInput input){
+        ScreenContext context = this.getContext();
+        if(input.is(Keys.ESCAPE) && context != null && context.isKeyboardFocus() && this.isInPreview(context.getFocus())){
+            context.setFocus(null);
+            if(this.focusBeforePreview != null)
+                context.setFocus(this.focusBeforePreview);
+            return true;
+        }
         if(input.is(Keys.ESCAPE) && !this.query.isEmpty()){
             this.searchField.setText("");
             this.onQueryChanged("");
