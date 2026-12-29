@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.ToIntBiFunction;
 
 /**
  * Turns a tab's sections and values into the rows of the value list, for the filters, the collapsed sections and the
@@ -67,6 +68,7 @@ public final class RowFlattener {
         private Set<V> sticky = Set.of(), hits;
         private Set<S> collapsed = Set.of(), notAvailableExpanded = Set.of();
         private int listWidth = Integer.MAX_VALUE, hiddenAdvanced;
+        private ToIntBiFunction<S,Integer> tableWidth = (section, depth) -> 0;
 
         public Options<S,V> advanced(boolean advanced){
             this.advanced = advanced;
@@ -117,6 +119,14 @@ public final class RowFlattener {
             return this;
         }
 
+        /**
+         * @param tableWidth the least list width at which a table section's editors fit, given the section and its depth
+         */
+        public Options<S,V> tableWidth(ToIntBiFunction<S,Integer> tableWidth){
+            this.tableWidth = tableWidth;
+            return this;
+        }
+
         boolean isSearching(){
             return this.hits != null;
         }
@@ -151,16 +161,37 @@ public final class RowFlattener {
     }
 
     /**
+     * The number of values in the section and below that the list can show with Advanced on or off.
+     */
+    public static <S,V> int countValues(Tree<S,V> tree, S section, boolean advanced){
+        int count = 0;
+        for(V value : tree.getValues(section)){
+            if(advanced || !tree.isAdvancedValue(value))
+                count++;
+        }
+        for(S child : tree.getChildren(section)){
+            if(advanced || !tree.isAdvanced(child))
+                count += countValues(tree, child, advanced);
+        }
+        return count;
+    }
+
+    /**
      * Whether the table section shows as one table with these options.
      */
     public static <S,V> boolean showsAsTable(Tree<S,V> tree, S section, Options<S,V> options){
+        return showsAsTable(tree, section, 0, options);
+    }
+
+    private static <S,V> boolean showsAsTable(Tree<S,V> tree, S section, int depth, Options<S,V> options){
         if(!tree.isTable(section) || !options.tables || options.isFiltering())
             return false;
         List<S> rows = tableRows(tree, section, options.advanced);
         if(rows.isEmpty())
             return false;
         int columns = tableColumns(tree, section, options.advanced).size();
-        return columns > 0 && options.listWidth >= TABLE_NAME_WIDTH + columns * TABLE_COLUMN_WIDTH;
+        return columns > 0 && options.listWidth >= TABLE_NAME_WIDTH + columns * TABLE_COLUMN_WIDTH
+            && options.listWidth >= options.tableWidth.applyAsInt(section, depth);
     }
 
     /**
@@ -214,7 +245,7 @@ public final class RowFlattener {
         }
         active.forEach(value -> rows.add(PageRow.value(value, depth)));
 
-        if(showsAsTable(tree, section, options)){
+        if(showsAsTable(tree, section, depth, options)){
             rows.add(PageRow.table(section, depth));
         }else{
             for(S child : tree.getChildren(section)){
