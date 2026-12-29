@@ -6,6 +6,7 @@ import com.supermartijn642.papyrus.client.PapyrusScreen;
 import com.supermartijn642.papyrus.core.PapyrusConfig;
 import com.supermartijn642.papyrus.core.screen.PapyrusScreens;
 import com.supermartijn642.papyrus.core.screen.PauseButtonPosition;
+import com.supermartijn642.papyrus.core.screen.ScreenWarmUp;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -118,6 +119,7 @@ public final class ScreenHooks {
     // Buttons
 
     private static void onScreenInit(ScreenEvent.Init.Post event){
+        ScreenWarmUp.start(PapyrusScreen.class);
         Screen screen = event.getScreen();
         if(screen instanceof PauseScreen pauseScreen){
             if(pauseScreen.showsPauseMenu() && PapyrusConfig.PAUSE_MENU_BUTTON.get() && !hasIntegrationMod())
