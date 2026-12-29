@@ -9,7 +9,9 @@ import com.supermartijn642.papyrus.api.screen.KeyInput;
 import com.supermartijn642.papyrus.api.screen.Keys;
 import com.supermartijn642.papyrus.api.screen.Layouts;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
+import com.supermartijn642.papyrus.api.screen.Narration;
 import com.supermartijn642.papyrus.api.screen.Rect;
+import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.api.screen.WidgetBase;
 import com.supermartijn642.papyrus.api.screen.editor.Choice;
 import com.supermartijn642.papyrus.api.screen.editor.EditorContext;
@@ -17,6 +19,7 @@ import com.supermartijn642.papyrus.api.screen.editor.ValueEditor;
 import com.supermartijn642.papyrus.api.type.ValueType;
 import com.supermartijn642.papyrus.core.screen.widget.IconButton;
 import com.supermartijn642.papyrus.core.screen.widget.Icons;
+import com.supermartijn642.papyrus.core.screen.widget.NarrationScope;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
 
@@ -393,7 +396,7 @@ public class EntryList<E> extends ContainerWidget {
     /**
      * One entry: [drag handle] [editor] [remove] on a rounded background.
      */
-    private final class Row extends ContainerWidget {
+    private final class Row extends ContainerWidget implements NarrationScope {
 
         private static final int PADDING = 2;
 
@@ -419,6 +422,11 @@ public class EntryList<E> extends ContainerWidget {
         private void show(E value){
             this.context.reset(value);
             this.editor.showValue(value);
+        }
+
+        @Override
+        public Message getNarrationName(Widget child){
+            return Message.translatable("papyrus.editor.list.entry_name", "Entry %s", EntryList.this.entries.indexOf(this) + 1);
         }
 
         /**
@@ -549,6 +557,14 @@ public class EntryList<E> extends ContainerWidget {
                 size, colour);
             if(keyboard)
                 Shapes.ring(context, bounds, Theme.RADIUS, Theme.FOCUS_OUTLINE);
+        }
+
+        @Override
+        public void narrate(Narration narration){
+            ChildContext<E> entry = this.row.context;
+            Object shown = entry.isInvalid() ? entry.getInvalidText() : ValueTexts.shown(EntryList.this.entryType, entry.getValue());
+            narration.title(Message.translatable("papyrus.editor.list.move", "Move %s", shown));
+            narration.usage(Message.translatable("papyrus.editor.list.move.usage", "Hold Alt and press Up or Down to move it"));
         }
     }
 }
