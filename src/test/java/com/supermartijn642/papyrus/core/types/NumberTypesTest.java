@@ -1,5 +1,6 @@
 package com.supermartijn642.papyrus.core.types;
 
+import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.element.ConfigElement;
 import com.supermartijn642.papyrus.api.element.ConfigTable;
 import com.supermartijn642.papyrus.api.type.PapyrusBuffer;
@@ -60,6 +61,19 @@ class NumberTypesTest {
         assertEquals("Range: 1 to 5", type.getHint());
         assertNull(ValueTypes.intType().getHint());
         assertThrows(IllegalArgumentException.class, () -> ValueTypes.intType(5, 1));
+    }
+
+    @Test
+    void specialNumbersAreValidOutsideTheRange(){
+        NumberType<Integer> type = (NumberType<Integer>)ValueTypes.intType(1, 64);
+        type.markSpecial(-1, Message.literal("No limit"));
+        roundTrip(type, -1);
+        assertTrue(type.validate(-1).isEmpty());
+        assertEquals(-1, type.correct(-1));
+        assertEquals(1, type.correct(0));
+        assertEquals(64, type.correct(100));
+        assertEquals("papyrus.type.between_or", type.validate(0).get(0).getTranslationKey());
+        assertEquals("Range: 1 to 64, or -1 for 'No limit'", type.getHint());
     }
 
     @Test

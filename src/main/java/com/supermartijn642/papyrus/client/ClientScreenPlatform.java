@@ -5,13 +5,18 @@ import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.core.screen.ScreenPlatform;
 import com.supermartijn642.papyrus.core.screen.WorldState;
 import com.supermartijn642.papyrus.core.screen.root.ScreenRoot;
+import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.JOrbisAudioStream;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -21,12 +26,20 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvents;
 
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * The parts of {@link ScreenPlatform} that only need Minecraft: world state, text, clipboard, sounds, opening files and
  * links, showing screens and registries. Each loader adds the mod list parts in a subclass.
  */
 public abstract class ClientScreenPlatform implements ScreenPlatform {
+
+    @Override
+    public List<TextColour> getTextColours(){
+        return Arrays.stream(ChatFormatting.values()).filter(ChatFormatting::isColor)
+            .map(formatting -> new TextColour(formatting.getName(), formatting.getColor())).toList();
+    }
 
     @Override
     public WorldState getWorldState(){
@@ -59,6 +72,55 @@ public abstract class ClientScreenPlatform implements ScreenPlatform {
     @Override
     public void playClickSound(){
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+    }
+
+    @Override
+    public PlayingSound playSound(SoundEvent sound, SoundSource category, float volume, float pitch){
+        SoundManager sounds = Minecraft.getInstance().getSoundManager();
+        SimpleSoundInstance instance = new SimpleSoundInstance(sound.location(), category, volume, pitch, SoundInstance.createUnseededRandom(),
+            false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true);
+        sounds.play(instance);
+        // The game doesn't say whether it started the sound, but one it did start is active right away
+        if(!sounds.isActive(instance))
+            return null;
+        int length = soundLength(instance);
+        return new PlayingSound() {
+            @Override
+            public int getLength(){
+                return length;
+            }
+
+            @Override
+            public boolean isPlaying(){
+                return sounds.isActive(instance);
+            }
+
+            @Override
+            public void stop(){
+                sounds.stop(instance);
+            }
+        };
+    }
+
+    /**
+     * Read from the file the game picked, or -1. Streamed sounds are music and records, too long to decode here.
+     */
+    private static int soundLength(SimpleSoundInstance instance){
+        if(instance.getSound() == null || instance.getSound().shouldStream())
+            return -1;
+        try(JOrbisAudioStream stream = new JOrbisAudioStream(Minecraft.getInstance().getResourceManager().open(instance.getSound().getPath()))){
+            AudioFormat format = stream.getFormat();
+            double frames = stream.readAll().remaining() / (double)(format.getChannels() * 2);
+            return (int)Math.ceil(frames / format.getSampleRate() * 1000 / Mth.clamp(instance.getPitch(), 0.5f, 2));
+        }catch(IOException e){
+            return -1;
+        }
+    }
+
+    @Override
+    public boolean isSoundAudible(SoundSource category){
+        Options options = Minecraft.getInstance().options;
+        return options.getSoundSourceVolume(SoundSource.MASTER) > 0 && options.getSoundSourceVolume(category) > 0;
     }
 
     @Override
