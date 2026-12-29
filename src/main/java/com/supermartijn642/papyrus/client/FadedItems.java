@@ -2,7 +2,6 @@ package com.supermartijn642.papyrus.client;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -11,7 +10,7 @@ import com.supermartijn642.papyrus.api.Papyrus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
@@ -96,14 +95,18 @@ final class FadedItems {
         return behind;
     }
 
-    private static final class Copy extends AbstractTexture {
+    /**
+     * Up to Minecraft 1.21.3 a texture has to implement a load method which 1.21.4 doesn't have. A dynamic texture does
+     * so itself where it's needed. Its own image is never uploaded.
+     */
+    private static final class Copy extends DynamicTexture {
 
         private final int width, height;
 
         private Copy(int width, int height){
+            super(width, height, true);
             this.width = width;
             this.height = height;
-            TextureUtil.prepareImage(this.getId(), width, height);
             this.setFilter(false, false);
         }
     }
