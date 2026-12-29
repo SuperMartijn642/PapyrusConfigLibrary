@@ -90,6 +90,10 @@ public abstract class NumberType<N extends Number> implements ValueType<N> {
         return this.special != null && this.compare(value, this.special) == 0;
     }
 
+    private boolean isSpecialInRange(){
+        return this.compare(this.special, this.min) >= 0 && this.compare(this.special, this.max) <= 0;
+    }
+
     @Override
     public ConfigElement write(N value){
         return this.toElement(value);
@@ -105,7 +109,7 @@ public abstract class NumberType<N extends Number> implements ValueType<N> {
         if(this.isSpecial(value))
             return List.of();
         if(this.isNaN(value) || this.compare(value, this.min) < 0 || this.compare(value, this.max) > 0){
-            return List.of(this.special == null ? Message.translatable("papyrus.type.between", "Must be between %s and %s", this.min, this.max)
+            return List.of(this.special == null || this.isSpecialInRange() ? Message.translatable("papyrus.type.between", "Must be between %s and %s", this.min, this.max)
                 : Message.translatable("papyrus.type.between_or", "Must be between %s and %s, or %s (%s)", this.min, this.max, this.special, this.specialLabel));
         }
         return List.of();
@@ -139,7 +143,9 @@ public abstract class NumberType<N extends Number> implements ValueType<N> {
         String range = this.bounded ? "Range: " + this.min + " to " + this.max : null;
         if(this.special == null)
             return range;
-        String special = this.special + " for '" + this.specialLabel.getText() + "'";
-        return range == null ? "Use " + special : range + ", or " + special;
+        String label = "'" + this.specialLabel.getText() + "'";
+        if(range == null)
+            return "Use " + this.special + " for " + label;
+        return range + (this.isSpecialInRange() ? ", where " + this.special + " is " : ", or " + this.special + " for ") + label;
     }
 }
