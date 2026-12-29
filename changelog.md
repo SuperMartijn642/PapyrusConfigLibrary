@@ -1,3 +1,6 @@
+### Papyrus Config Library 1.1.0.1
+- Fixed crash when opening a config screen on Minecraft 1.21.2 and 1.21.3
+
 ### Papyrus Config Library 1.1.0
 - Added setting counts to the tabs and a line below each tab's settings which opens the other tab
 - Added a confirmation before changes are discarded
