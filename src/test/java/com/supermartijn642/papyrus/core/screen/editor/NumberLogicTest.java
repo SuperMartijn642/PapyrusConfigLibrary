@@ -1,5 +1,6 @@
 package com.supermartijn642.papyrus.core.screen.editor;
 
+import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.type.ValueTypes;
 import com.supermartijn642.papyrus.core.types.NumberType;
 import org.junit.jupiter.api.Test;
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NumberLogicTest {
@@ -93,6 +95,44 @@ class NumberLogicTest {
         assertEquals(100000000000000011L, NumberLogic.convert(big, 1.0000000000000002e17, 1));
         assertFalse(NumberLogic.wantsSlider(big));
         assertTrue(NumberLogic.wantsSlider(number(ValueTypes.longType(-5, 5))));
+    }
+
+    @Test
+    void wideRangesKeepTheirSlider(){
+        assertTrue(NumberLogic.sliderFits(0, 2000, 1));
+        assertFalse(NumberLogic.sliderFits(0, 2001, 1));
+        assertTrue(NumberLogic.wantsSlider(number(ValueTypes.intType(0, 1500))));
+        NumberType<?> wide = number(ValueTypes.doubleType(0, 1000));
+        assertTrue(NumberLogic.stepsReach(wide, 25.0));
+        assertTrue(NumberLogic.stepsReach(wide, 0.0));
+        assertFalse(NumberLogic.stepsReach(wide, 0.25), "a default smaller than a step needs the field");
+        NumberType<Integer> open = (NumberType<Integer>)ValueTypes.intType(0, Integer.MAX_VALUE);
+        assertEquals("0", NumberLogic.endText(open, open.getMin()));
+        assertNull(NumberLogic.endText(open, open.getMax()));
+    }
+
+    @Test
+    void specialNumbersAreNotPartOfTheControl(){
+        NumberType<Integer> top = (NumberType<Integer>)ValueTypes.intType(0, 10);
+        top.markSpecial(10, Message.literal("All"));
+        assertEquals(9, NumberLogic.normalMax(top));
+        assertEquals(0, NumberLogic.normalMin(top));
+        assertEquals(9, NumberLogic.offsetNormal(top, 9, 1));
+
+        NumberType<Integer> bottom = (NumberType<Integer>)ValueTypes.intType(0, 10);
+        bottom.markSpecial(0, Message.literal("Off"));
+        assertEquals(1, NumberLogic.normalMin(bottom));
+        assertEquals(1, NumberLogic.offsetNormal(bottom, 1, -1));
+
+        NumberType<Integer> middle = (NumberType<Integer>)ValueTypes.intType(0, 10);
+        middle.markSpecial(5, Message.literal("Half"));
+        assertEquals(6, NumberLogic.offsetNormal(middle, 4, 1));
+        assertEquals(4, NumberLogic.offsetNormal(middle, 6, -1));
+
+        NumberType<Integer> outside = (NumberType<Integer>)ValueTypes.intType(1, 10);
+        outside.markSpecial(-1, Message.literal("No limit"));
+        assertEquals(1, NumberLogic.normalMin(outside));
+        assertEquals(1, NumberLogic.offsetNormal(outside, 1, -1));
     }
 
     @Test
