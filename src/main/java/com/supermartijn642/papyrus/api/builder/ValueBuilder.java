@@ -5,6 +5,7 @@ import com.supermartijn642.papyrus.api.ConfigValue;
 import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.ReloadAction;
 import com.supermartijn642.papyrus.api.condition.Condition;
+import com.supermartijn642.papyrus.api.condition.Values;
 import com.supermartijn642.papyrus.api.screen.preview.PreviewFactory;
 import com.supermartijn642.papyrus.api.screen.preview.ValuePreviewContext;
 import com.supermartijn642.papyrus.api.type.ValueType;
@@ -14,6 +15,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
 
+import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -33,15 +36,29 @@ public interface ValueBuilder<T, B extends ValueBuilder<T,B>> extends ConfigValu
 
     /**
      * The comment above the value in the file. Also the description in the screen when there is no translation for
-     * {@code config.<modid>.<path>.tooltip}.
+     * {@code config.<modid>.<path>.tooltip} and no description in code.
      */
     B comment(String comment);
 
     /**
      * A description in the screen that depends on the value as edited, such as "Uses 4 power per tick". Shown in the
      * details pane and the row's tooltip in place of the translated description or comment while it returns non-null.
+     * A value with a description in code needs no {@code .tooltip} translation.
      */
     B description(Function<? super T,Message> description);
+
+    /**
+     * Like {@link #description(Function)}, for a description that also depends on other values, such as "Takes 40 of
+     * the 200 power". The given {@link Values} read them as they're edited in the screen.
+     */
+    B description(BiFunction<? super T,? super Values,Message> description);
+
+    /**
+     * The name of an option of an enum value, or of a list of them. A translation for
+     * {@code config.<modid>.<path>.<constant in lowercase>} is shown in its place. Without either, the name is made
+     * from the constant, such as "Bar and numbers" for {@code BAR_AND_NUMBERS}. The file keeps the constant.
+     */
+    <E extends Enum<E>> B optionName(E option, String englishName);
 
     /**
      * An item in front of the value's name in the screen, such as the block the value is about. Read when the screen
@@ -156,4 +173,16 @@ public interface ValueBuilder<T, B extends ValueBuilder<T,B>> extends ConfigValu
      * The value used to have another type, under the same key.
      */
     <O> B migrateFrom(ValueType<O> oldType, Function<? super O,? extends T> converter);
+
+    /**
+     * The value is made from several old entries, such as a minimum and a maximum that became one range:
+     * <pre>{@code
+     * .migrateFromKeys(List.of("lowest", "highest"), old -> new IntRange(
+     *     old.get("lowest", ValueTypes.intType(), 3), old.get("highest", ValueTypes.intType(), 11)))
+     * }</pre>
+     * The converter runs when the file has at least one of the keys and nothing under this value's own key. It returns
+     * null to take nothing over; the old values are not put in order for it, so a range may come in reversed. The old
+     * entries are removed when the file is written.
+     */
+    B migrateFromKeys(List<String> oldKeys, Function<? super OldValues,? extends T> converter);
 }

@@ -191,23 +191,22 @@ public final class ValueEdit<T> implements EditorContext<T> {
     }
 
     /**
-     * The translated description {@code config.<modid>.<path>.tooltip}, else the value's description function for the
-     * edited value, else its comment; null for none.
+     * The value's description function for the edited values, else the translated description
+     * {@code config.<modid>.<path>.tooltip}, else its comment; null for none.
      */
     public Message getDescription(){
+        try{
+            Message description = this.value.getDescription(this.getValue(), this.session.getValues());
+            if(description != null)
+                return description;
+        }catch(RuntimeException e){
+            PapyrusCore.LOGGER.error("The description of value '" + this.value.getPath() + "' of mod '" + this.value.getModid() + "' threw an exception!", e);
+        }
         ScreenPlatform platform = this.session.getPlatform();
         String key = PapyrusCore.translationKey(this.value) + ".tooltip";
         String comment = this.value.getComment();
         if(platform != null && platform.hasTranslation(key))
             return Message.translatable(key, comment == null ? "" : comment);
-        Message description = null;
-        try{
-            description = this.value.getDescription(this.getValue());
-        }catch(RuntimeException e){
-            PapyrusCore.LOGGER.error("The description of value '" + this.value.getPath() + "' of mod '" + this.value.getModid() + "' threw an exception!", e);
-        }
-        if(description != null)
-            return description;
         return comment == null || comment.isEmpty() ? null : Message.literal(comment);
     }
 

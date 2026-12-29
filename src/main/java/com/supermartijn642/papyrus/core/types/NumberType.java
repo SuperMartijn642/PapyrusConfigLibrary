@@ -6,6 +6,7 @@ import com.supermartijn642.papyrus.api.type.InvalidValueException;
 import com.supermartijn642.papyrus.api.type.ValueType;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Numbers with an optional range. Reading never fails for numbers outside the range: {@link #validate} reports them and
@@ -17,6 +18,8 @@ public abstract class NumberType<N extends Number> implements ValueType<N> {
     protected final N min;
     protected final N max;
     private final boolean bounded;
+    private N special;
+    private Message specialLabel;
 
     protected NumberType(String id, N min, N max, boolean bounded){
         this.id = id;
@@ -57,6 +60,36 @@ public abstract class NumberType<N extends Number> implements ValueType<N> {
         return this.bounded;
     }
 
+    /**
+     * Gives one number a meaning of its own: it's valid also outside the range, and the screen shows the label for it.
+     * Only for a type that isn't shared yet.
+     */
+    public NumberType<N> markSpecial(N value, Message label){
+        if(this.isNaN(Objects.requireNonNull(value)))
+            throw new IllegalArgumentException("The special value can't be NaN!");
+        this.special = value;
+        this.specialLabel = Objects.requireNonNull(label);
+        return this;
+    }
+
+    /**
+     * The number with a meaning of its own, or null.
+     */
+    public N getSpecial(){
+        return this.special;
+    }
+
+    /**
+     * What the screen shows for the special number, or null without one.
+     */
+    public Message getSpecialLabel(){
+        return this.specialLabel;
+    }
+
+    public boolean isSpecial(N value){
+        return this.special != null && this.compare(value, this.special) == 0;
+    }
+
     @Override
     public ConfigElement write(N value){
         return this.toElement(value);
@@ -69,8 +102,12 @@ public abstract class NumberType<N extends Number> implements ValueType<N> {
 
     @Override
     public List<Message> validate(N value){
-        if(this.isNaN(value) || this.compare(value, this.min) < 0 || this.compare(value, this.max) > 0)
-            return List.of(Message.translatable("papyrus.type.between", "Must be between %s and %s", this.min, this.max));
+        if(this.isSpecial(value))
+            return List.of();
+        if(this.isNaN(value) || this.compare(value, this.min) < 0 || this.compare(value, this.max) > 0){
+            return List.of(this.special == null ? Message.translatable("papyrus.type.between", "Must be between %s and %s", this.min, this.max)
+                : Message.translatable("papyrus.type.between_or", "Must be between %s and %s, or %s (%s)", this.min, this.max, this.special, this.specialLabel));
+        }
         return List.of();
     }
 
@@ -78,6 +115,8 @@ public abstract class NumberType<N extends Number> implements ValueType<N> {
     public N correct(N value){
         if(this.isNaN(value))
             return null;
+        if(this.isSpecial(value))
+            return value;
         if(this.compare(value, this.min) < 0)
             return this.min;
         if(this.compare(value, this.max) > 0)
@@ -97,6 +136,10 @@ public abstract class NumberType<N extends Number> implements ValueType<N> {
 
     @Override
     public String getHint(){
-        return this.bounded ? "Range: " + this.min + " to " + this.max : null;
+        String range = this.bounded ? "Range: " + this.min + " to " + this.max : null;
+        if(this.special == null)
+            return range;
+        String special = this.special + " for '" + this.specialLabel.getText() + "'";
+        return range == null ? "Use " + special : range + ", or " + special;
     }
 }
