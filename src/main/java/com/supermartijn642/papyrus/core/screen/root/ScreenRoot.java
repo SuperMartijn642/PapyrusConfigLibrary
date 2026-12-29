@@ -14,7 +14,11 @@ import com.supermartijn642.papyrus.api.screen.ScreenContext;
 import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.core.screen.ScreenPlatform;
+import com.supermartijn642.papyrus.core.screen.widget.ChildDescriber;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
+import com.supermartijn642.papyrus.core.screen.widget.TooltipAnchor;
+import com.supermartijn642.papyrus.core.screen.widget.Tooltips;
+import com.supermartijn642.papyrus.core.screen.widget.WidgetText;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -299,14 +303,11 @@ public final class ScreenRoot implements ScreenContext {
         if(manager.isKeyboard() && manager.getFocus() != null){
             List<Widget> path = manager.getFocusPath();
             for(int i = path.size() - 1; i >= 0; i--){
-                List<Message> lines = path.get(i).getTooltip();
+                List<Message> lines = describedTooltip(path, i);
                 if(!lines.isEmpty()){
-                    Rect bounds = path.get(i).getBounds();
-                    // The bounds of a widget in a scrolling panel are unshifted; the widget is drawn higher by the shifts of its parents
-                    double shift = 0;
-                    for(int parent = 0; parent < i; parent++)
-                        shift = path.get(parent).toChildY(shift);
-                    context.tooltip(lines, new Rect(bounds.x(), (int)Math.round(bounds.y() - shift), bounds.width(), bounds.height()));
+                    Rect bounds = screenBounds(path, i, path.get(i).getBounds());
+                    if(!tooltipClearOfRow(context, path, i, lines, bounds.x() + bounds.width() / 2d, bounds.y() + bounds.height() / 2d, bounds.x()))
+                        context.tooltip(lines, bounds);
                     return;
                 }
             }
@@ -321,8 +322,59 @@ public final class ScreenRoot implements ScreenContext {
             this.hoverWidget = hovered;
             this.hoverSinceMillis = millis;
         }
-        if(hovered != null && millis - this.hoverSinceMillis >= TOOLTIP_DELAY_MILLIS)
-            context.tooltip(hovered.getTooltip(), mouseX, mouseY);
+        if(hovered != null && millis - this.hoverSinceMillis >= TOOLTIP_DELAY_MILLIS){
+            List<Message> lines = describedTooltip(path, path.indexOf(hovered));
+            if(!tooltipClearOfRow(context, path, path.indexOf(hovered), lines, mouseX, mouseY, mouseX + 8))
+                context.tooltip(lines, mouseX, mouseY);
+        }
+    }
+
+    /**
+     * The tooltip of the widget on the path, completed by the widgets it is in.
+     */
+    private static List<Message> describedTooltip(List<Widget> path, int index){
+        List<Message> lines = path.get(index).getTooltip();
+        for(int parent = index - 1; parent >= 0; parent--){
+            if(path.get(parent) instanceof ChildDescriber describer)
+                lines = describer.describeTooltip(path.get(index), lines);
+        }
+        return lines;
+    }
+
+    /**
+     * The area of a widget on the path as it is on screen: the bounds of a widget in a scrolling panel are unshifted, it
+     * is drawn higher by the shifts of its parents.
+     */
+    private static Rect screenBounds(List<Widget> path, int index, Rect bounds){
+        return new Rect(bounds.x(), (int)Math.round(bounds.y() - shiftOf(path, index)), bounds.width(), bounds.height());
+    }
+
+    private static double shiftOf(List<Widget> path, int index){
+        double shift = 0;
+        for(int parent = 0; parent < index; parent++)
+            shift = path.get(parent).toChildY(shift);
+        return shift;
+    }
+
+    /**
+     * Shows the tooltip clear of the row the widget is or is in.
+     *
+     * @param index the widget's place on the path
+     * @param x     where on screen the row is looked for
+     * @param left  where a tooltip above or below the row starts
+     * @return false when the widget isn't in a row
+     */
+    private static boolean tooltipClearOfRow(DrawContext context, List<Widget> path, int index, List<Message> lines, double x, double y, int left){
+        for(int i = index; i >= 0; i--){
+            if(!(path.get(i) instanceof TooltipAnchor anchor))
+                continue;
+            Rect row = anchor.getTooltipAnchor(x, y + shiftOf(path, i));
+            if(row == null)
+                continue;
+            context.tooltip(lines, Tooltips.clearOf(context, lines, screenBounds(path, i, row), left, anchor.isTooltipBeside()));
+            return true;
+        }
+        return false;
     }
 
     public boolean mouseClicked(MouseInput input, boolean doubleClick){
@@ -453,10 +505,56 @@ public final class ScreenRoot implements ScreenContext {
     public void narrate(Narration narration, int mouseX, int mouseY){
         Widget widget = this.getNarratedWidget(mouseX, mouseY);
         this.narrationTarget = null;
-        if(widget != null)
-            widget.narrate(narration);
-        else
+        if(widget == null){
             narration.title(this.title);
+            return;
+        }
+        Message where = describeNarration(this.getTopFocusManager().getLayer(), widget);
+        widget.narrate(where == null ? narration : after(narration, where));
+    }
+
+    /**
+     * What the narrator says before the widget, from the widgets it is in, or null.
+     */
+    private static Message describeNarration(Widget current, Widget target){
+        if(current instanceof ChildDescriber describer && current != target){
+            Message where = describer.describeNarration(target);
+            if(where != null)
+                return where;
+        }
+        for(Widget child : current.getChildren()){
+            Message where = describeNarration(child, target);
+            if(where != null)
+                return where;
+        }
+        return null;
+    }
+
+    /**
+     * The narration with something said before the title.
+     */
+    private static Narration after(Narration narration, Message where){
+        return new Narration() {
+            @Override
+            public void title(Message message){
+                narration.title(WidgetText.value(where, message));
+            }
+
+            @Override
+            public void position(Message message){
+                narration.position(message);
+            }
+
+            @Override
+            public void hint(Message message){
+                narration.hint(message);
+            }
+
+            @Override
+            public void usage(Message message){
+                narration.usage(message);
+            }
+        };
     }
 
     /**
