@@ -8,6 +8,7 @@ import com.supermartijn642.papyrus.api.ValueLayer;
 import com.supermartijn642.papyrus.api.builder.ConfigBuilder;
 import com.supermartijn642.papyrus.api.element.ConfigTable;
 import com.supermartijn642.papyrus.api.type.ValueTypes;
+import com.supermartijn642.papyrus.api.value.IntRange;
 import com.supermartijn642.papyrus.core.CoreTestBase;
 import org.junit.jupiter.api.Test;
 
@@ -155,6 +156,40 @@ public class ConfigFileTest extends CoreTestBase {
         ConfigTable table = this.readToml(FILE);
         assertEquals(4, table.get("radius").asLong());
         assertNull(table.get("oldRadius"));
+    }
+
+    private ConfigValue<IntRange> buildHeights(){
+        ConfigBuilder builder = Papyrus.builder("testmod", ConfigSide.COMMON);
+        ConfigValue<IntRange> heights = builder.intRangeValue("heights", -64, 320)
+            .defaultValue(new IntRange(0, 64))
+            .migrateFromKeys(List.of("lowest", "highest"), old -> new IntRange(
+                old.get("lowest", ValueTypes.intType(), 0),
+                old.get("highest", ValueTypes.intType(), 64)
+            ));
+        builder.build();
+        return heights;
+    }
+
+    @Test
+    public void migratesSeveralKeysIntoOne() throws Exception{
+        this.writeConfig(FILE, "lowest = -16\nhighest = 48\n");
+        assertEquals(new IntRange(-16, 48), this.buildHeights().get());
+        ConfigTable table = this.readToml(FILE);
+        assertNull(table.get("lowest"));
+        assertNull(table.get("highest"));
+    }
+
+    @Test
+    public void aMissingOrBrokenOldKeyFallsBack() throws Exception{
+        this.writeConfig(FILE, "lowest = \"deep\"\nhighest = 48\n");
+        assertEquals(new IntRange(0, 48), this.buildHeights().get());
+    }
+
+    @Test
+    public void oldValuesTheModCantCombineGiveTheDefault() throws Exception{
+        // The converter throws for a reversed range
+        this.writeConfig(FILE, "lowest = 48\nhighest = -16\n");
+        assertEquals(new IntRange(0, 64), this.buildHeights().get());
     }
 
     @Test
@@ -310,6 +345,18 @@ public class ConfigFileTest extends CoreTestBase {
         builder.build();
         assertEquals(3, particles.get());
         assertFalse(Files.exists(this.configFile("testmod-client.toml")));
+    }
+
+    @Test
+    public void headerFollowsTheSidesOfTheSettings() throws Exception{
+        ConfigBuilder builder = Papyrus.builder("testmod", ConfigSide.COMMON);
+        builder.push("display").side(ConfigSide.CLIENT);
+        builder.booleanValue("show").defaultValue(true);
+        builder.pop();
+        builder.build();
+        String text = Files.readString(this.configFile(FILE));
+        assertTrue(text.contains("servers don't see it"));
+        assertFalse(text.contains("sent to its players"));
     }
 
     @Test

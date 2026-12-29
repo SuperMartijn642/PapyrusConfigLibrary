@@ -12,9 +12,9 @@ import java.math.RoundingMode;
 public final class NumberLogic {
 
     /**
-     * Ranges wider than this only get a text field; a slider over them couldn't be set precisely.
+     * A slider with more steps than this can't be set precisely: it is only a few dozen pixels wide.
      */
-    private static final double MAX_SLIDER_RANGE = 1e7;
+    private static final double MAX_SLIDER_POSITIONS = 2000;
     private static final double MAX_EXACT_LONG = 9007199254740992.0;
 
     private NumberLogic(){
@@ -35,17 +35,38 @@ public final class NumberLogic {
         // Longs beyond 2^53 can't be told apart as doubles
         if(type.getMin() instanceof Long && (Math.abs(min) > MAX_EXACT_LONG || Math.abs(max) > MAX_EXACT_LONG))
             return false;
-        return sliderFits(min, max);
+        return sliderFits(min, max, sliderStep(type));
     }
 
     /**
-     * Whether a slider can cover the values between the two ends.
+     * Whether a slider can cover the values between the two ends in steps of the given size.
      */
-    static boolean sliderFits(double min, double max){
+    static boolean sliderFits(double min, double max, double step){
         if(Double.isNaN(min) || Double.isNaN(max) || Double.isInfinite(min) || Double.isInfinite(max))
             return false;
         // Half-bounded ranges keep a huge end, which says nothing about where values are
-        return max > min && max - min <= MAX_SLIDER_RANGE && Math.abs(min) < Float.MAX_VALUE && Math.abs(max) < Float.MAX_VALUE;
+        return max > min && (max - min) / step <= MAX_SLIDER_POSITIONS && Math.abs(min) < Float.MAX_VALUE && Math.abs(max) < Float.MAX_VALUE;
+    }
+
+    /**
+     * Whether the steps of a slider are fine enough for the size of a value, usually the default. A decimal number smaller
+     * than one step, such as 0.25 with steps of 1, needs typing instead.
+     */
+    public static boolean stepsReach(NumberType<?> type, Number value){
+        double number = value.doubleValue();
+        return isInteger(type) || number == 0 || Math.abs(number) >= sliderStep(type)
+            || number == type.getMin().doubleValue() || number == type.getMax().doubleValue();
+    }
+
+    /**
+     * An end of the range as text, or null where the type has none there, such as a range that only has a lowest number.
+     */
+    public static <N extends Number> String endText(NumberType<N> type, N end){
+        double number = end.doubleValue();
+        boolean open = end instanceof Integer ? end.intValue() == Integer.MIN_VALUE || end.intValue() == Integer.MAX_VALUE
+            : end instanceof Long ? end.longValue() == Long.MIN_VALUE || end.longValue() == Long.MAX_VALUE
+            : !(Math.abs(number) < Float.MAX_VALUE);
+        return open ? null : type.toText(end);
     }
 
     /**
@@ -110,6 +131,42 @@ public final class NumberLogic {
         if(min instanceof Float)
             return (float)sum;
         return sum;
+    }
+
+    /**
+     * The lowest number a control for the type goes down to: a special number at that end is left out.
+     */
+    public static <N extends Number> N normalMin(NumberType<N> type){
+        N min = type.getMin();
+        //noinspection unchecked
+        return type.isSpecial(min) ? (N)offset(type, min, sliderStep(type)) : min;
+    }
+
+    /**
+     * The highest number a control for the type goes up to: a special number at that end is left out.
+     */
+    public static <N extends Number> N normalMax(NumberType<N> type){
+        N max = type.getMax();
+        //noinspection unchecked
+        return type.isSpecial(max) ? (N)offset(type, max, -sliderStep(type)) : max;
+    }
+
+    /**
+     * Like {@link #offset(NumberType, Number, double)}, but never lands on the special number of the type: it's stepped
+     * over, and where there's nothing beyond it the value stops before it.
+     */
+    public static <N extends Number> N offsetNormal(NumberType<N> type, N value, double amount){
+        //noinspection unchecked
+        N next = (N)offset(type, value, amount);
+        if(!type.isSpecial(next))
+            return next;
+        //noinspection unchecked
+        N beyond = (N)offset(type, next, Math.copySign(sliderStep(type), amount));
+        if(!type.isSpecial(beyond))
+            return beyond;
+        // The special number is at this end of the range
+        N end = amount < 0 ? normalMin(type) : normalMax(type);
+        return amount < 0 == value.doubleValue() < end.doubleValue() ? value : end;
     }
 
     /**
