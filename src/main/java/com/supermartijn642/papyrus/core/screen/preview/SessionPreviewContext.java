@@ -8,15 +8,27 @@ import com.supermartijn642.papyrus.core.screen.model.EditSession;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 
+import java.util.function.Supplier;
+
 /**
  * What the preview of a section can read: the values as edited on the screen.
  */
 public class SessionPreviewContext implements PreviewContext {
 
     private final EditSession session;
+    private final Supplier<ConfigValue<?>> selected;
 
-    public SessionPreviewContext(EditSession session){
+    /**
+     * @param selected the setting the player is on, or null
+     */
+    public SessionPreviewContext(EditSession session, Supplier<ConfigValue<?>> selected){
         this.session = session;
+        this.selected = selected;
+    }
+
+    @Override
+    public ConfigValue<?> getSelected(){
+        return this.selected.get();
     }
 
     @Override
