@@ -1,6 +1,7 @@
 package com.supermartijn642.papyrus.core.config;
 
 import com.supermartijn642.papyrus.api.*;
+import com.supermartijn642.papyrus.api.builder.OldValues;
 import com.supermartijn642.papyrus.api.builder.ValueBuilder;
 import com.supermartijn642.papyrus.api.condition.Condition;
 import com.supermartijn642.papyrus.api.condition.Values;
@@ -11,6 +12,8 @@ import com.supermartijn642.papyrus.api.screen.preview.ValuePreviewContext;
 import com.supermartijn642.papyrus.api.type.InvalidValueException;
 import com.supermartijn642.papyrus.api.type.ValueType;
 import com.supermartijn642.papyrus.core.PapyrusCore;
+import com.supermartijn642.papyrus.core.types.EnumType;
+import com.supermartijn642.papyrus.core.types.ListType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
@@ -18,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -47,7 +51,8 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
 
     // Settings
     private String comment;
-    private Function<? super T,Message> description;
+    private BiFunction<? super T,? super Values,Message> description;
+    private final Map<Enum<?>,String> optionNames = new HashMap<>();
     private PreviewFactory<? super ValuePreviewContext<T>> preview;
     private Supplier<ItemStack> icon;
     private T defaultValue;
@@ -112,7 +117,22 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
     @Override
     public B description(Function<? super T,Message> description){
         this.checkNotFrozen();
+        Objects.requireNonNull(description);
+        this.description = (value, values) -> description.apply(value);
+        return this.self();
+    }
+
+    @Override
+    public B description(BiFunction<? super T,? super Values,Message> description){
+        this.checkNotFrozen();
         this.description = Objects.requireNonNull(description);
+        return this.self();
+    }
+
+    @Override
+    public <E extends Enum<E>> B optionName(E option, String name){
+        this.checkNotFrozen();
+        this.optionNames.put(Objects.requireNonNull(option), Objects.requireNonNull(name));
         return this.self();
     }
 
@@ -242,6 +262,15 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
     }
 
     @Override
+    public B migrateFromKeys(List<String> oldKeys, Function<? super OldValues,? extends T> converter){
+        this.checkNotFrozen();
+        if(oldKeys.isEmpty())
+            throw new IllegalArgumentException("'" + this.path + "' of mod '" + this.modid + "' needs at least one old key!");
+        this.migrations.add(new Migration<>(null, null, List.copyOf(oldKeys), Objects.requireNonNull(converter)));
+        return this.self();
+    }
+
+    @Override
     public <O> B migrateFrom(String oldKey, ValueType<O> oldType, Function<? super O,? extends T> converter){
         this.checkNotFrozen();
         this.migrations.add(new Migration<>(Objects.requireNonNull(oldKey), element -> converter.apply(oldType.read(element))));
@@ -282,13 +311,33 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
     }
 
     /**
+     * Gives the options of an enum value, or of a list of them, the translation keys of this value.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private ValueType<T> nameOptions(ValueType<T> type){
+        EnumType<?> options = null;
+        if(type instanceof EnumType<?> enumType)
+            options = enumType;
+        else if(type instanceof ListType<?> list && list.getElementType() instanceof EnumType<?> enumType)
+            options = enumType;
+        for(Enum<?> option : this.optionNames.keySet()){
+            if(options == null || !options.getEnumClass().isInstance(option))
+                throw new IllegalArgumentException("'" + this.path + "' of mod '" + this.modid + "' has no option " + option + " to name!");
+        }
+        if(options == null)
+            return type;
+        ValueType<?> named = options.named(PapyrusCore.translationKey(this), this.optionNames);
+        return (ValueType<T>)(type instanceof ListType list ? list.withElementType(named) : named);
+    }
+
+    /**
      * Freezes the settings and creates the type. Called by the builder for every value before the config registers.
      */
     public void finishBuild(ConfigImpl config, ConfigSide side){
         this.frozen = true;
         this.config = config;
         this.side = side;
-        this.type = this.createType();
+        this.type = this.nameOptions(this.createType());
         List<Message> defaultProblems = this.validateValue(this.defaultValue);
         if(!defaultProblems.isEmpty()){
             T correctedDefault = this.type.correct(this.defaultValue);
@@ -444,7 +493,21 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
      * The value-dependent description for the screen, or null when the mod gave none or it returns null for the value.
      */
     public Message getDescription(T value){
-        return this.description == null ? null : this.description.apply(value);
+        return this.getDescription(value, TARGET_VALUES);
+    }
+
+    /**
+     * Like {@link #getDescription(Object)}, with the other values the description reads taken from the given ones.
+     */
+    public Message getDescription(T value, Values values){
+        return this.description == null ? null : this.description.apply(value, values);
+    }
+
+    /**
+     * Whether the mod gave a description in code.
+     */
+    public boolean hasDescription(){
+        return this.description != null;
     }
 
     /**
@@ -730,7 +793,7 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
             if(migrate){
                 // Same key with an older type
                 for(Migration<T> migration : this.migrations){
-                    if(migration.oldKey() != null)
+                    if(migration.oldKey() != null || migration.combiner() != null)
                         continue;
                     try{
                         T value = this.checkRead(migration.reader().read(element), fileName);
@@ -747,9 +810,15 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
             return null;
         // Old keys
         for(Migration<T> migration : this.migrations){
+            if(migration.combiner() != null){
+                T value = this.combine(migration, table, fileName);
+                if(value != null)
+                    return value;
+                continue;
+            }
             if(migration.oldKey() == null)
                 continue;
-            String[] oldPath = migration.oldKey().contains(".") ? migration.oldKey().split("\\.") : this.category.childPath(migration.oldKey()).split("\\.");
+            String[] oldPath = this.oldPath(migration.oldKey());
             ConfigElement oldElement = table.get(oldPath);
             if(oldElement == null)
                 continue;
@@ -762,6 +831,62 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
             }
         }
         return null;
+    }
+
+    /**
+     * Where an old key is: a key with dots is a full path, one without is next to this value.
+     */
+    private String[] oldPath(String oldKey){
+        return (oldKey.contains(".") ? oldKey : this.category.childPath(oldKey)).split("\\.");
+    }
+
+    /**
+     * The value made from several old keys. Null when the file has none of them, or the mod can't make a value of them.
+     */
+    private T combine(Migration<T> migration, ConfigTable table, String fileName){
+        if(migration.combinedKeys().stream().allMatch(key -> table.get(this.oldPath(key)) == null))
+            return null;
+        String keys = String.join("', '", migration.combinedKeys());
+        try{
+            T value = migration.combiner().apply(this.oldValues(table, fileName));
+            if(value == null)
+                return null;
+            value = this.checkRead(value, fileName);
+            PapyrusCore.LOGGER.info("Moved values '" + keys + "' in '" + fileName + "' to '" + this.path + "'!");
+            return value;
+        }catch(RuntimeException e){
+            PapyrusCore.LOGGER.warn("Old values '" + keys + "' in '" + fileName + "' could not be moved to '" + this.path + "': " + e.getMessage() + "!");
+            return null;
+        }
+    }
+
+    private OldValues oldValues(ConfigTable table, String fileName){
+        return new OldValues() {
+            @Override
+            public boolean has(String oldKey){
+                return table.get(ValueImpl.this.oldPath(oldKey)) != null;
+            }
+
+            @Override
+            public <O> Optional<O> get(String oldKey, ValueType<O> type){
+                ConfigElement element = table.get(ValueImpl.this.oldPath(oldKey));
+                if(element == null)
+                    return Optional.empty();
+                String problem;
+                try{
+                    O value = type.read(element);
+                    if(value != null && !type.validate(value).isEmpty())
+                        value = type.correct(value);
+                    if(value != null)
+                        return Optional.of(value);
+                    problem = "invalid value";
+                }catch(RuntimeException e){
+                    problem = e.getMessage();
+                }
+                PapyrusCore.LOGGER.warn("Old value '" + oldKey + "' in '" + fileName + "' can't be read: " + problem + "!");
+                return Optional.empty();
+            }
+        };
     }
 
     /**
@@ -834,7 +959,14 @@ public abstract class ValueImpl<T, B extends ValueBuilder<T,B>> implements Value
     public record Validator<T>(Predicate<? super T> check, Message message) {
     }
 
-    public record Migration<T>(String oldKey, MigrationReader<T> reader) {
+    /**
+     * Either one old key (or none, for an older type of the same key) with its reader, or several keys with their combiner.
+     */
+    public record Migration<T>(String oldKey, MigrationReader<T> reader, List<String> combinedKeys, Function<? super OldValues,? extends T> combiner) {
+
+        public Migration(String oldKey, MigrationReader<T> reader){
+            this(oldKey, reader, List.of(), null);
+        }
     }
 
     @FunctionalInterface
