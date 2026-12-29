@@ -39,6 +39,7 @@ public class TextField extends WidgetBase {
     private static final long BLINK_MILLIS = 530;
 
     private final Message hint;
+    private Message name;
     private final TextModel model = new TextModel();
     private final AnimatedValue hover = new AnimatedValue(0, Theme.HOVER_MILLIS, true);
     private final AnimatedValue iconAccent = new AnimatedValue(0, Theme.HOVER_MILLIS, true);
@@ -60,6 +61,15 @@ public class TextField extends WidgetBase {
 
     public TextModel getModel(){
         return this.model;
+    }
+
+    /**
+     * What the field holds, for fields that don't have a label of their own: shown as tooltip and narrated with the text.
+     */
+    public TextField name(Message name){
+        this.name = Objects.requireNonNull(name);
+        this.setTooltip(name);
+        return this;
     }
 
     public String getText(){
@@ -464,6 +474,8 @@ public class TextField extends WidgetBase {
     public void narrate(Narration narration){
         String text = this.model.getText();
         Message title = text.isEmpty() ? this.hint : Message.literal(text);
+        if(this.name != null)
+            title = text.isEmpty() ? this.name : WidgetText.value(this.name, title);
         if(this.invalid)
             title = WidgetText.invalid(title);
         narration.title(this.isEnabled() ? title : WidgetText.disabled(title));
