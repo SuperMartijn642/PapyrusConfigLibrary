@@ -59,6 +59,11 @@
   "papyrus.widget.range": "%s to %s",
   "papyrus.widget.usage.range": "Use Left and Right to change the value, Space to switch between the low and high end",
   "papyrus.widget.usage.range_default": "Use Left and Right to change the value, Space to switch between lowest, default and highest",
+  "papyrus.widget.usage.pages": "Left and Right show other items",
+  "papyrus.widget.usage.playback": "Space plays or pauses, Left and Right skip",
+  "papyrus.widget.usage.sound": "Space or Enter plays the sound",
+  "papyrus.widget.usage.turn": "Left and Right turn it",
+  "papyrus.widget.usage.turn_tilt": "Arrow keys turn and tilt it",
   "papyrus.widget.range.starts_at": "starts at %s",
   "papyrus.widget.range.at_least": "At least %s",
   "papyrus.widget.range.at_most": "At most %s",
@@ -75,6 +80,14 @@
   "papyrus.value.filter.everything": "Everything",
   "papyrus.value.range_with_default": "%s to %s, starts at %s",
   "papyrus.value.range_with_named_default": "%s to %s, %s: %s",
+
+  "papyrus.narration.both": "%s. %s",
+
+  "papyrus.preview.narration": "Preview of %s",
+  "papyrus.preview.narration.part": "Preview of %s, %s",
+  "papyrus.preview.playing": "Playing",
+  "papyrus.preview.paused": "Paused",
+  "papyrus.preview.sound.muted": "%s volume is off in the sound options",
 
   "papyrus.edit.not_available": "Not available",
   "papyrus.edit.invalid": "Invalid value",

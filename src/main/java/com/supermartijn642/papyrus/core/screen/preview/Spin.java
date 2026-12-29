@@ -5,10 +5,14 @@ import com.supermartijn642.papyrus.api.screen.AnimationMode;
 
 /**
  * The turn of a model that turns by itself until it's dragged, and on from there after. With reduced animations it only
- * turns by dragging.
+ * turns by dragging and the arrow keys.
  */
 final class Spin {
 
+    /**
+     * How far one press of an arrow key turns.
+     */
+    static final double KEY_STEP = Math.PI / 12;
     private static final double RADIANS_PER_MILLI = Math.PI * 2 / 16000;
     private static final double RADIANS_PER_PIXEL = 0.015;
     private static final double MAXIMUM_TILT = 1.4;
@@ -50,9 +54,16 @@ final class Spin {
     boolean drag(double x, double y){
         if(!this.dragging)
             return false;
-        this.turn += x * RADIANS_PER_PIXEL;
-        this.tilt = Math.max(-MAXIMUM_TILT, Math.min(MAXIMUM_TILT, this.tilt + y * RADIANS_PER_PIXEL));
+        this.turnBy(x * RADIANS_PER_PIXEL, y * RADIANS_PER_PIXEL);
         return true;
+    }
+
+    /**
+     * Turns it, and tilts it as far as it goes.
+     */
+    void turnBy(double turn, double tilt){
+        this.turn += turn;
+        this.tilt = Math.max(-MAXIMUM_TILT, Math.min(MAXIMUM_TILT, this.tilt + tilt));
     }
 
     boolean endDrag(){
