@@ -205,6 +205,16 @@ public final class FocusManager {
     }
 
     /**
+     * The widgets from the layer's root down to the widget, or an empty list when it isn't in this layer.
+     */
+    List<Widget> getPath(Widget widget){
+        List<Widget> path = new ArrayList<>();
+        if(!findPath(this.layer, widget, path))
+            path.clear();
+        return path;
+    }
+
+    /**
      * The chain from the layer down to the focused widget, for passing unused keys to the parents.
      */
     public List<Widget> getFocusPath(){
