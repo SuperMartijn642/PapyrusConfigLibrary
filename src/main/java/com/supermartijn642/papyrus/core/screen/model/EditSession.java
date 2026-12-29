@@ -260,7 +260,7 @@ public final class EditSession {
         String key = PapyrusCore.translationKey(value);
         MissingTranslations.check(this.platform, key, PapyrusCore.displayName(value));
         String comment = value.getComment();
-        if(comment != null && !comment.isEmpty())
+        if(!value.hasDescription() && comment != null && !comment.isEmpty())
             MissingTranslations.check(this.platform, key + ".tooltip", comment);
     }
 
