@@ -34,6 +34,10 @@ public record PageGeometry(Mode mode, Rect window, Rect sidebar, Rect header, Re
      */
     public static final int SMALL_SIDEBAR_WIDTH = 98;
     public static final int SMALL_WINDOW = 440;
+    /**
+     * The least width a sidebar that grows for its names leaves the list.
+     */
+    private static final int SMALL_LIST_WIDTH = 260;
     public static final int PANEL_WIDTH = 174;
     public static final int BAR_HEIGHT = 16;
     public static final int TABS_HEIGHT = 18;
@@ -42,6 +46,14 @@ public record PageGeometry(Mode mode, Rect window, Rect sidebar, Rect header, Re
      */
     public static final int LIST_TOP = 34;
     private static final int MARGIN = 10;
+    /**
+     * How much wider the sidebar is than the header in it.
+     */
+    static final int HEADER_SPACE = MARGIN + 4;
+    /**
+     * How much wider the sidebar is than the sections in it.
+     */
+    static final int OUTLINE_SPACE = 12;
 
     public enum Mode {
         /**
@@ -98,20 +110,30 @@ public record PageGeometry(Mode mode, Rect window, Rect sidebar, Rect header, Re
      * @param hasTabs whether the tab switch shows (more than one tab)
      */
     public static PageGeometry compute(Rect screen, boolean hasTabs){
-        Mode mode = modeFor(screen.width());
-        Rect window = window(screen, mode);
-        return mode.hasSidebar() ? withSidebar(mode, window, hasTabs) : narrow(window, hasTabs);
+        return compute(screen, hasTabs, 0);
     }
 
-    private static PageGeometry withSidebar(Mode mode, Rect window, boolean hasTabs){
+    /**
+     * @param screen        the whole screen
+     * @param hasTabs       whether the tab switch shows (more than one tab)
+     * @param sidebarWanted the sidebar width at which its names fit; a small sidebar grows towards it
+     */
+    public static PageGeometry compute(Rect screen, boolean hasTabs, int sidebarWanted){
+        Mode mode = modeFor(screen.width());
+        Rect window = window(screen, mode);
+        return mode.hasSidebar() ? withSidebar(mode, window, hasTabs, sidebarWanted) : narrow(window, hasTabs);
+    }
+
+    private static PageGeometry withSidebar(Mode mode, Rect window, boolean hasTabs, int sidebarWanted){
         int x = window.x(), y = window.y();
-        int sidebarWidth = window.width() > SMALL_WINDOW ? SIDEBAR_WIDTH : SMALL_SIDEBAR_WIDTH;
+        int sidebarWidth = window.width() > SMALL_WINDOW ? SIDEBAR_WIDTH
+            : clamp(sidebarWanted, SMALL_SIDEBAR_WIDTH, Math.min(SIDEBAR_WIDTH, window.width() - MARGIN - 6 - SMALL_LIST_WIDTH));
         Rect sidebar = new Rect(x, y, sidebarWidth, window.height());
-        Rect header = new Rect(x + MARGIN, y + MARGIN, sidebarWidth - MARGIN - 4, 22);
+        Rect header = new Rect(x + MARGIN, y + MARGIN, sidebarWidth - HEADER_SPACE, 22);
         Rect tabs = new Rect(x + MARGIN, y + 38, sidebarWidth - MARGIN * 2, hasTabs ? TABS_HEIGHT : 0);
         Rect tools = new Rect(x + MARGIN - 2, window.bottom() - BAR_HEIGHT - 8, sidebarWidth - MARGIN * 2 + 4, BAR_HEIGHT);
         int outlineY = hasTabs ? y + 64 : y + 42;
-        Rect outline = new Rect(x + 6, outlineY, sidebarWidth - 12, Math.max(0, tools.y() - 4 - outlineY));
+        Rect outline = new Rect(x + 6, outlineY, sidebarWidth - OUTLINE_SPACE, Math.max(0, tools.y() - 4 - outlineY));
 
         int panelWidth = mode.hasPanel() ? PANEL_WIDTH : 0;
         Rect panel = new Rect(window.right() - panelWidth, y, panelWidth, window.height());
