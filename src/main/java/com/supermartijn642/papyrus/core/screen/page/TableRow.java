@@ -238,6 +238,19 @@ final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, 
     }
 
     /**
+     * The editor in the value's cell, or null when the table doesn't have the value.
+     */
+    ValueEditor<?> getEditor(ValueEdit<?> edit){
+        for(Line line : this.lines){
+            for(Cell cell : line.cells){
+                if(cell.editor() != null && cell.edit() == edit)
+                    return cell.editor();
+            }
+        }
+        return null;
+    }
+
+    /**
      * Remakes the editors of values that became editable or stopped being editable (their conditions changed).
      */
     void updateEditors(){
@@ -266,7 +279,10 @@ final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, 
      * @param all whether to remake every editor rather than those whose value became editable or stopped being it
      */
     private void remakeEditors(boolean all){
-        this.clear();
+        Widget focus = this.getContext() == null ? null : this.getContext().getFocus();
+        ValueEditor<?> refocused = null;
+        int focusIndex = 0;
+        List<Widget> children = new ArrayList<>();
         for(Line line : this.lines){
             for(int i = 0; i < line.cells.size(); i++){
                 Cell cell = line.cells.get(i);
@@ -274,14 +290,23 @@ final class TableRow extends ContainerWidget implements CardRow, TooltipAnchor, 
                     continue;
                 if(all || cell.edit().isEditable() != cell.editable()){
                     this.page.releaseEditor(cell.edit(), cell.editor());
+                    boolean focused = focus != null && ValueRow.containsWidget(cell.editor(), focus);
+                    if(focused)
+                        focusIndex = ConfigScreenPage.focusIndex(cell.editor(), focus);
                     cell = new Cell(cell.edit(), this.page.createEditor(cell.edit(), this.compact), cell.edit().isEditable(), cell.dimmed(),
                         cell.reset(), cell.resetShown());
                     line.cells.set(i, cell);
+                    if(focused)
+                        refocused = cell.editor();
                 }
-                this.add(cell.editor());
-                this.add(cell.reset());
+                children.add(cell.editor());
+                children.add(cell.reset());
             }
         }
+        // The other cells stay attached, so typing or dragging in them goes on
+        this.setChildren(children);
+        if(refocused != null)
+            ConfigScreenPage.focusEditor(this.getContext(), refocused, focusIndex);
     }
 
     /**

@@ -80,7 +80,8 @@ final class ChoiceList<T> extends WidgetBase {
 
     private void place(){
         Rect screen = this.getBounds();
-        this.anchorBounds = this.anchor.getBounds();
+        ScreenContext context = this.getContext();
+        this.anchorBounds = context == null ? this.anchor.getBounds() : context.getBoundsOnScreen(this.anchor);
         int widest = 0;
         for(Choice<T> choice : this.choices)
             widest = Math.max(widest, Controls.textWidth(this, choice.name()));
@@ -216,9 +217,11 @@ final class ChoiceList<T> extends WidgetBase {
         this.place();
         // The mouse only takes the highlight when it moves, so it doesn't fight the arrow keys
         if(mouseX != this.lastMouseX || mouseY != this.lastMouseY){
+            // The list can open under a mouse that lies still
+            boolean moved = this.lastMouseX != Integer.MIN_VALUE;
             this.lastMouseX = mouseX;
             this.lastMouseY = mouseY;
-            int over = this.rowAt(mouseX, mouseY);
+            int over = moved ? this.rowAt(mouseX, mouseY) : -1;
             if(over >= 0)
                 this.highlighted = over;
         }
