@@ -1,3 +1,6 @@
+### Papyrus Config Library 1.1.0.1
+- Fixed mods using Papyrus needing extra setup to run in a development environment
+
 ### Papyrus Config Library 1.1.0
 - Added setting counts to the tabs and a line below each tab's settings which opens the other tab
 - Added a confirmation before changes are discarded
