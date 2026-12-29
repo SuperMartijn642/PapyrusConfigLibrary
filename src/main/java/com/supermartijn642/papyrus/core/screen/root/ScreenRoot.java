@@ -621,6 +621,17 @@ public final class ScreenRoot implements ScreenContext {
     }
 
     @Override
+    public Rect getBoundsOnScreen(Widget widget){
+        for(int i = this.layerFocus.size() - 1; i >= -1; i--){
+            Widget layer = i < 0 ? this.base : this.layerFocus.get(i).getLayer();
+            List<Widget> path = FocusManager.getPath(layer, widget);
+            if(!path.isEmpty())
+                return screenBounds(path, path.size() - 1, widget.getBounds());
+        }
+        return widget.getBounds();
+    }
+
+    @Override
     public String getClipboard(){
         return this.platform.getClipboard();
     }

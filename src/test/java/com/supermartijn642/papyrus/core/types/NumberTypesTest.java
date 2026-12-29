@@ -77,6 +77,14 @@ class NumberTypesTest {
     }
 
     @Test
+    void specialNumbersInTheRangeAreMentionedOnce(){
+        NumberType<Integer> type = (NumberType<Integer>)ValueTypes.intType(-1, 5);
+        type.markSpecial(-1, Message.literal("No limit"));
+        assertEquals("papyrus.type.between", type.validate(6).get(0).getTranslationKey());
+        assertEquals("Range: -1 to 5, where -1 is 'No limit'", type.getHint());
+    }
+
+    @Test
     void longs(){
         ValueType<Long> type = ValueTypes.longType(0, Long.MAX_VALUE);
         roundTrip(type, 0L);

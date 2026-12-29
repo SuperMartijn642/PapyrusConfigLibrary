@@ -207,6 +207,7 @@ final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor, 
 
         List<Line> lines = new ArrayList<>();
         int wrapWidth = Math.max(20, below ? full : nameWidth);
+        int leastLinesY = 0;
         for(Message problem : this.edit.getProblems())
             wrap(text, problem, wrapWidth, Theme.TEXT_INVALID, 0, lines);
         if(!compact){
@@ -216,7 +217,13 @@ final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor, 
                 int editorBottom = Math.max(3, 6 + lineHeight / 2 - editorHeight / 2) + editorHeight;
                 int firstTop = 6 + lineHeight + 2 + lines.size() * lineHeight;
                 int beside = below ? 0 : Math.max(0, (editorBottom - firstTop + lineHeight) / lineHeight);
-                wrapDescription(text, text.translate(description), wrapWidth, Math.max(wrapWidth, full), beside, lines);
+                String translated = text.translate(description);
+                if(lines.isEmpty() && startsBelowEditor(text, translated, wrapWidth, full, beside)){
+                    leastLinesY = editorBottom + 1;
+                    wrapWidth = full;
+                    beside = 0;
+                }
+                wrapDescription(text, translated, wrapWidth, Math.max(wrapWidth, full), beside, lines);
             }
             Message reason = this.page.getInactiveReason(this.edit);
             if(reason != null)
@@ -224,7 +231,7 @@ final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor, 
         }
 
         int nameY = compact || lines.isEmpty() && !below ? (leastHeight - lineHeight + 1) / 2 : 6;
-        int linesY = nameY + lineHeight + 2;
+        int linesY = Math.max(nameY + lineHeight + 2, leastLinesY);
         int textBottom = lines.isEmpty() ? nameY + lineHeight : linesY + lines.size() * lineHeight;
         int editorY, height;
         if(below){
@@ -243,6 +250,14 @@ final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor, 
     private static void wrap(TextMetrics text, Message message, int width, int colour, float dimming, List<Line> lines){
         for(String line : text.wrap(text.translate(message), width))
             lines.add(new Line(line, colour, dimming));
+    }
+
+    /**
+     * Whether a description that continues below the editor starts there too, as only a word or two would fit on the lines
+     * beside the editor.
+     */
+    static boolean startsBelowEditor(TextMetrics text, String description, int narrow, int full, int beside){
+        return beside > 0 && beside < DESCRIPTION_LINES && narrow < full / 2 && text.wrap(description, narrow).size() > DESCRIPTION_LINES;
     }
 
     /**
@@ -485,13 +500,27 @@ final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor, 
         List<Message> tooltip = new ArrayList<>();
         tooltip.add(this.edit.getName());
         Message description = this.edit.getDescription();
-        if(description != null && !compact)
+        if(description != null && !compact && !this.isShownWhole(description))
             tooltip.add(description);
         if(!compact && this.edit.getEditability() != Editability.SERVER_ONLY)
             tooltip.addAll(Durations.hints(this.edit.getType(), this.edit.getValue(), this.edit.isEditable()));
         if(fixedNotDefault)
             tooltip.add(RowText.notDefault(this.edit));
-        return tooltip;
+        // Only what the row says already
+        return tooltip.size() == 1 && !this.nameShortened ? List.of() : tooltip;
+    }
+
+    /**
+     * Whether the row has room for the whole description, so that a tooltip would only repeat it.
+     */
+    private boolean isShownWhole(Message description){
+        if(this.plan == null)
+            return false;
+        StringBuilder shown = new StringBuilder();
+        for(Line line : this.plan.lines())
+            shown.append(line.text());
+        String whole = this.page.getTextMetrics().translate(description);
+        return shown.toString().replaceAll("\\s", "").contains(whole.replaceAll("\\s", ""));
     }
 
     @Override
