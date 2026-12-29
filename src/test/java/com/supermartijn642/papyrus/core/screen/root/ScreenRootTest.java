@@ -8,7 +8,9 @@ import com.supermartijn642.papyrus.api.screen.KeyInput;
 import com.supermartijn642.papyrus.api.screen.Keys;
 import com.supermartijn642.papyrus.api.screen.Layouts;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
+import com.supermartijn642.papyrus.api.screen.Narration;
 import com.supermartijn642.papyrus.api.screen.Rect;
+import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.core.screen.FakeScreenPlatform;
 import com.supermartijn642.papyrus.core.screen.TestWidget;
 import com.supermartijn642.papyrus.core.screen.widget.ScrollPanel;
@@ -74,6 +76,67 @@ public class ScreenRootTest {
 
     private static MouseInput click(double x, double y){
         return new MouseInput(x, y, 0, 0);
+    }
+
+    @Test
+    public void theScrollGoesToWhatIsDraggedInWhileTheMouseIsElsewhere(){
+        class Holding extends ContainerWidget implements ScrollHolder {
+
+            private int scrolls;
+            private boolean pressed;
+
+            private Holding(){
+                super(Layouts.column(0));
+            }
+
+            @Override
+            public boolean mouseClicked(MouseInput input, boolean doubleClick){
+                this.pressed = true;
+                return true;
+            }
+
+            @Override
+            public boolean holdScroll(double mouseX, double mouseY, double scrollX, double scrollY){
+                if(this.pressed)
+                    this.scrolls++;
+                return this.pressed;
+            }
+        }
+        Holding holding = new Holding();
+        holding.add(new TestWidget("inside", 100, 20));
+        this.base.add(holding);
+        this.root.init(100, 100);
+        this.root.mouseScrolled(10, 90, 0, 1);
+        assertEquals(0, holding.scrolls);
+        this.root.mouseClicked(click(10, 41), false);
+        assertTrue(this.root.mouseScrolled(10, 5, 0, 1));
+        assertEquals(1, holding.scrolls);
+    }
+
+    @Test
+    public void theClosestFrameSaysWhatIsAroundAWidget(){
+        class Frame extends ContainerWidget implements NarrationFrame {
+
+            private Widget narrated;
+
+            private Frame(){
+                super(Layouts.column(0));
+            }
+
+            @Override
+            public void narrate(Widget widget, Narration narration){
+                this.narrated = widget;
+            }
+        }
+        Frame frame = new Frame();
+        TestWidget inner = new TestWidget("inner", 100, 20).focusable();
+        frame.add(inner);
+        this.base.add(frame);
+        this.root.init(100, 100);
+        this.root.setFocus(inner);
+        this.root.narrate((Narration)Proxy.newProxyInstance(Narration.class.getClassLoader(), new Class<?>[]{Narration.class},
+            (proxy, method, args) -> null), -1, -1);
+        assertSame(inner, frame.narrated);
     }
 
     @Test
