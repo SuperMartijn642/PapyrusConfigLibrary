@@ -175,6 +175,7 @@ public class ConfigScreenPage extends WidgetBase {
     private final Map<SectionNode,ListRows.SectionHeader> sectionHeaders = new HashMap<>();
     private final Map<SectionNode,TableRow> tableRows = new HashMap<>();
     private final Map<SectionNode,Integer> tableWidths = new HashMap<>();
+    private final Map<SectionNode,Integer> fullTableWidths = new HashMap<>();
     private final Map<SectionNode,ListPreview> listPreviews = new HashMap<>();
     private final Map<SectionNode,ListRows.GroupHeader> notAvailableHeaders = new HashMap<>();
     private final Map<ValueEdit<?>,ListRows.ServerOnlyValue> serverOnlyRows = new HashMap<>();
@@ -438,7 +439,14 @@ public class ConfigScreenPage extends WidgetBase {
     // Editors and edits
 
     ValueEditor<?> createEditor(ValueEdit<?> edit){
-        ValueEditor<?> editor = createTypedEditor(edit);
+        return this.createEditor(edit, false);
+    }
+
+    /**
+     * @param compact whether there's only room for a small editor, as in the cells of a table
+     */
+    ValueEditor<?> createEditor(ValueEdit<?> edit, boolean compact){
+        ValueEditor<?> editor = createTypedEditor(edit, compact);
         this.editors.computeIfAbsent(edit, e -> new ArrayList<>()).add(editor);
         if(edit.isWorld())
             this.followedDefaults.put(edit, edit.getDefault());
@@ -457,9 +465,9 @@ public class ConfigScreenPage extends WidgetBase {
         }
     }
 
-    private static <T> ValueEditor<T> createTypedEditor(ValueEdit<T> edit){
+    private static <T> ValueEditor<T> createTypedEditor(ValueEdit<T> edit, boolean compact){
         try{
-            return BuiltinEditors.create(edit);
+            return compact ? BuiltinEditors.cellFactoryFor(edit.getType()).create(edit) : BuiltinEditors.create(edit);
         }catch(RuntimeException e){
             PapyrusCore.LOGGER.error("Failed to create the editor of value '" + edit.getConfigValue().getPath() + "' of mod '" + edit.getConfigValue().getModid() + "', using a text field instead!", e);
             return Editors.<T>text().create(edit);
@@ -668,6 +676,7 @@ public class ConfigScreenPage extends WidgetBase {
         }
         this.tableRows.clear();
         this.tableWidths.clear();
+        this.fullTableWidths.clear();
         // The rows can be the same while their tables aren't
         this.rows = List.of();
         this.refresh();
@@ -816,7 +825,19 @@ public class ConfigScreenPage extends WidgetBase {
     private int getTableWidth(SectionNode section, int depth){
         // Editors are only made to ask what they need, once per table
         return this.tableWidths.computeIfAbsent(section,
-            table -> TableRow.requiredWidth(this.tree, table, depth, this.advanced, edit -> createTypedEditor(edit).getMinimumWidth()));
+            table -> TableRow.requiredWidth(this.tree, table, depth, this.advanced, edit -> createTypedEditor(edit, true).getMinimumWidth()));
+    }
+
+    /**
+     * Whether the table's normal editors don't fit next to each other, so its cells need the compact ones.
+     */
+    private boolean isCompactTable(SectionNode section, int depth){
+        return this.getListWidth() < this.fullTableWidths.computeIfAbsent(section,
+            table -> TableRow.requiredWidth(this.tree, table, depth, this.advanced, edit -> createTypedEditor(edit, false).getMinimumWidth()));
+    }
+
+    private int getListWidth(){
+        return this.geometry.list().width() - ScrollPanel.BAR_SPACE - 2 * ValueList.SECTION_INSET;
     }
 
     void showDetails(ValueEdit<?> edit){
@@ -989,7 +1010,7 @@ public class ConfigScreenPage extends WidgetBase {
             .collapsed(closed)
             .notAvailableExpanded(openGroups)
             .serverOnlyExpanded(this.serverOnlyExpanded || this.folds.containsKey(this.serverOnlyHeader))
-            .layout(this.geometry.mode() != PageGeometry.Mode.NARROW, this.geometry.list().width() - ScrollPanel.BAR_SPACE - 2 * ValueList.SECTION_INSET)
+            .layout(this.geometry.mode() != PageGeometry.Mode.NARROW, this.getListWidth())
             .tableWidth(this::getTableWidth);
         if(!query.isEmpty()){
             int hiddenAdvanced = 0;
@@ -1003,6 +1024,7 @@ public class ConfigScreenPage extends WidgetBase {
             options.search(new HashSet<>(this.searchSticky), hiddenAdvanced);
         }
         List<PageRow<SectionNode,ValueEdit<?>>> rows = RowFlattener.flatten(this.tree, tabRoot, this.session.getServerOnly(this.tab), options);
+        this.tableRows.forEach((section, table) -> table.setCompact(this.isCompactTable(section, table.getDepth())));
         if(this.changedOnly){
             for(PageRow<SectionNode,ValueEdit<?>> row : rows){
                 if(row.kind() == PageRow.Kind.VALUE)
@@ -1171,7 +1193,8 @@ public class ConfigScreenPage extends WidgetBase {
                 return widget;
             }
             case TABLE -> {
-                TableRow widget = this.tableRows.computeIfAbsent(row.section(), section -> new TableRow(this, section, row.depth(), this.advanced));
+                TableRow widget = this.tableRows.computeIfAbsent(row.section(), 
+                    section -> new TableRow(this, section, row.depth(), this.advanced, this.isCompactTable(section, row.depth())));
                 widget.setDepth(row.depth());
                 return widget;
             }

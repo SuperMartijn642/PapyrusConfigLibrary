@@ -13,6 +13,7 @@ import com.supermartijn642.papyrus.api.value.DoubleRange;
 import com.supermartijn642.papyrus.api.value.DurationUnit;
 import com.supermartijn642.papyrus.api.value.Filter;
 import com.supermartijn642.papyrus.api.value.IntRange;
+import com.supermartijn642.papyrus.api.value.IntRangeWithDefault;
 import com.supermartijn642.papyrus.api.value.Size;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -89,6 +90,22 @@ public final class ShowcaseConfig {
             .defaultValue(Shape.CIRCLE)
             .live()
             .perWorld();
+        builder.intValue("maxTargets")
+            .comment("A number with a special choice: -1 means no limit.")
+            .range(1, 64)
+            .specialValue(-1, Message.literal("No limit"))
+            .defaultValue(-1)
+            .live();
+        builder.intValue("maxEntities")
+            .comment("A wide range, set with the slider or the field.")
+            .range(0, 1500)
+            .defaultValue(200)
+            .live();
+        builder.enumValue("hud", Hud.class)
+            .comment("Many choices. Click for the list, or scroll to step through them.")
+            .optionName(Hud.BAR_AND_NUMBERS, "Bar with numbers")
+            .defaultValue(Hud.BAR)
+            .live();
         // Set after the values it reads exist
         basics.preview(context -> Previews.chunkGrid(() -> context.get(radius),
             (x, z) -> context.get(enabled) && context.get(shape).contains(x, z, context.get(radius))));
@@ -112,6 +129,30 @@ public final class ShowcaseConfig {
         builder.intRangeValue("spawnHeight", -64, 320)
             .comment("A range of heights.")
             .defaultValue(new IntRange(0, 64))
+            .live();
+        builder.durationValue("flash", DurationUnit.MILLISECONDS)
+            .comment("A duration, given to the mod in milliseconds.")
+            .range(0, 10000)
+            .defaultValue(250)
+            .live();
+        builder.intRangeWithDefaultValue("veinSize", 1, 32)
+            .comment("A range of sizes, with the size veins usually have.")
+            .defaultName(Message.literal("Usual size"))
+            .defaultValue(new IntRangeWithDefault(3, 11, 8))
+            .live();
+        builder.intRangeWithDefaultValue("groupSize", 1, 24)
+            .comment("A range with the number it starts at.")
+            .defaultValue(new IntRangeWithDefault(2, 6, 4))
+            .live();
+        // One value that replaced two old keys
+        builder.intRangeValue("veinHeight", -64, 320)
+            .comment("The heights veins are found at.")
+            .defaultValue(new IntRange(-16, 48))
+            .migrateFromKeys(List.of("veinLowest", "veinHighest"), old -> {
+                int lowest = old.get("veinLowest", ValueTypes.intType(), -16);
+                int highest = old.get("veinHighest", ValueTypes.intType(), 48);
+                return new IntRange(Math.min(lowest, highest), Math.max(lowest, highest));
+            })
             .live();
         ConfigValue<DoubleRange> damage = builder.doubleRangeValue("damage", 0, 100)
             .comment("A range of decimal numbers.")
@@ -158,7 +199,8 @@ public final class ShowcaseConfig {
         builder.<Item>filterValue("bannedItems", Registries.ITEM)
             .comment("A blacklist of items.")
             .icon(() -> Items.BARRIER)
-            .defaultValue(Filter.blacklist(Registries.ITEM, "minecraft:bedrock"))
+            // The mod entry shows what an entry that matches nothing looks like without that mod
+            .defaultValue(Filter.blacklist(Registries.ITEM, "minecraft:bedrock", "@create"))
             .live();
         builder.pop();
 
@@ -227,7 +269,7 @@ public final class ShowcaseConfig {
         builder.push("power").comment("Sections inside sections.").icon(() -> Items.REDSTONE);
         ConfigValue<Boolean> usePower = builder.booleanValue("usePower").comment("Whether machines need power.").defaultValue(true).live();
         builder.push("storage").comment("Where power is kept.").icon(() -> Items.REDSTONE_BLOCK);
-        builder.intValue("batterySize").comment("How much one battery holds.").range(1, 100).defaultValue(20).live();
+        ConfigValue<Integer> batterySize = builder.intValue("batterySize").comment("How much one battery holds.").range(1, 100).defaultValue(20).live();
         builder.push("upgrades").comment("Upgrades for batteries.");
         builder.intValue("maximumUpgrades").comment("How many upgrades fit in one battery.").range(0, 8).defaultValue(4).live();
         builder.pop();
@@ -241,6 +283,12 @@ public final class ShowcaseConfig {
             .defaultValue(80)
             .live()
             .condition(Condition.not(Condition.value(usePower)));
+        builder.intValue("machinePower")
+            .comment("How much power a machine takes.")
+            .range(1, 100)
+            .defaultValue(5)
+            .description((value, values) -> Message.literal("Takes " + value + " of the " + values.get(batterySize) + " power in a battery."))
+            .live();
         builder.pop();
 
         builder.push("loot").comment("A table with short controls.").icon(() -> Items.CHEST).table();
@@ -276,6 +324,10 @@ public final class ShowcaseConfig {
         builder.booleanValue("drops").comment("Whether the mob drops anything.").defaultValue(true).live();
         builder.intRangeValue("amount", 0, 64).comment("How many items the mob drops.").defaultValue(amount).live();
         builder.pop();
+    }
+
+    public enum Hud {
+        BAR, NUMBERS, BAR_AND_NUMBERS, WHEN_LOOKING, WHEN_SNEAKING, HIDDEN
     }
 
     public enum Shape {

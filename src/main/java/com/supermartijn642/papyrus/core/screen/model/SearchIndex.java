@@ -4,6 +4,7 @@ import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.core.PapyrusCore;
 import com.supermartijn642.papyrus.core.config.CategoryImpl;
 import com.supermartijn642.papyrus.core.config.ValueImpl;
+import com.supermartijn642.papyrus.core.screen.editor.ValueTexts;
 
 import java.text.Normalizer;
 import java.util.*;
@@ -165,13 +166,20 @@ public final class SearchIndex {
         return text == null ? message.getText() : text;
     }
 
-    private static <T> String valueText(ValueEdit<T> edit){
+    /**
+     * The value as the file writes it, followed by the names the screen shows for it when those differ.
+     */
+    private <T> String valueText(ValueEdit<T> edit){
         if(edit.getInvalidText() != null)
             return edit.getInvalidText();
         if(edit.getEditability() == Editability.SERVER_ONLY)
             return "";
         try{
-            return edit.getType().toText(edit.getValue());
+            String written = edit.getType().toText(edit.getValue());
+            if(edit.getValue() instanceof Boolean)
+                return written;
+            String shown = this.translate(ValueTexts.shown(edit.getType(), edit.getValue()));
+            return shown.equals(written) ? written : written + " " + shown;
         }catch(RuntimeException e){
             return "";
         }
