@@ -3,11 +3,13 @@ package com.supermartijn642.papyrus.core.screen.editor;
 import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.ContainerWidget;
 import com.supermartijn642.papyrus.api.screen.Layouts;
+import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.api.screen.editor.EditorContext;
 import com.supermartijn642.papyrus.api.screen.editor.ValueEditor;
 import com.supermartijn642.papyrus.api.type.CompoundType;
 import com.supermartijn642.papyrus.api.type.InvalidValueException;
 import com.supermartijn642.papyrus.core.screen.widget.Label;
+import com.supermartijn642.papyrus.core.screen.widget.NarrationScope;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
 import com.supermartijn642.papyrus.core.types.CompoundInfo;
 import com.supermartijn642.papyrus.core.types.Texts;
@@ -21,7 +23,7 @@ import java.util.Map;
  * Edits a value made with {@link CompoundType} field by field: each field gets its name and the editor for its type. The
  * value is made again from the fields after each edit.
  */
-public class CompoundEditor<T> extends EditorWidget<T> {
+public class CompoundEditor<T> extends EditorWidget<T> implements NarrationScope {
 
     private final CompoundInfo<T> info;
     private final List<Part<?>> parts = new ArrayList<>();
@@ -49,6 +51,15 @@ public class CompoundEditor<T> extends EditorWidget<T> {
             line.add(part.editor);
             this.add(line);
         }
+    }
+
+    @Override
+    public Message getNarrationName(Widget child){
+        for(Part<?> part : this.parts){
+            if(child.getChildren().contains(part.editor))
+                return Message.literal(part.field.getName());
+        }
+        return null;
     }
 
     /**
