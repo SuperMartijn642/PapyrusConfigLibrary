@@ -51,6 +51,12 @@ class IntRangeWithDefaultTypeTest {
     }
 
     @Test
+    void theExampleInTheFileIsAllowed(){
+        assertTrue(this.type.getHint().contains("{min = 3, max = 11, default = 8}"));
+        assertTrue(new IntRangeWithDefaultType(1, 10).getHint().contains("{min = 1, max = 10, default = 5}"));
+    }
+
+    @Test
     void theDefaultNameBelongsToOneValue(){
         Message name = Message.literal("Usual size");
         assertEquals(name, this.type.withDefaultName(name).getDefaultName());
