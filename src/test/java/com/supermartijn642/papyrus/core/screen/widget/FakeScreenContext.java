@@ -94,6 +94,11 @@ final class FakeScreenContext implements ScreenContext {
     }
 
     @Override
+    public Rect getBoundsOnScreen(Widget widget){
+        return widget.getBounds();
+    }
+
+    @Override
     public String getClipboard(){
         return this.clipboard;
     }

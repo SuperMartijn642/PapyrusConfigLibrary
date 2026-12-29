@@ -27,6 +27,16 @@ public class RoomTest {
     }
 
     @Test
+    public void aLongDescriptionStartsBelowTheEditorWhenLittleFitsBeside() throws IOException{
+        TextMetrics text = new ImageTextMetrics();
+        assertTrue(ValueRow.startsBelowEditor(text, SENTENCE, 60, 200, 1));
+        // Enough room beside the editor, a short text, and an editor that is as tall as the text
+        assertFalse(ValueRow.startsBelowEditor(text, SENTENCE, 120, 200, 1));
+        assertFalse(ValueRow.startsBelowEditor(text, "A short one.", 60, 200, 1));
+        assertFalse(ValueRow.startsBelowEditor(text, SENTENCE, 60, 200, 3));
+    }
+
+    @Test
     public void onlyAVeryLongDescriptionIsCut() throws IOException{
         TextMetrics text = new ImageTextMetrics();
         assertEquals(List.of("A short one."), ValueRow.descriptionLines(text, "A short one.", 100, 200, 1));
