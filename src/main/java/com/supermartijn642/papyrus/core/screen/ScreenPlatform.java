@@ -5,6 +5,8 @@ import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.core.screen.root.ScreenRoot;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -26,6 +28,22 @@ public interface ScreenPlatform {
     void setClipboard(String text);
 
     void playClickSound();
+
+    /**
+     * Plays the sound once at the player's volume settings.
+     *
+     * @return null when nothing played
+     */
+    default PlayingSound playSound(SoundEvent sound, SoundSource category, float volume, float pitch){
+        return null;
+    }
+
+    /**
+     * Whether the player's volume settings let sounds of the category be heard.
+     */
+    default boolean isSoundAudible(SoundSource category){
+        return true;
+    }
 
     void openFolder(Path folder);
 
