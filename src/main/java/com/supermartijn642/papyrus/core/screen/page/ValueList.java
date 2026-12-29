@@ -8,6 +8,7 @@ import com.supermartijn642.papyrus.api.screen.Layouts;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
 import com.supermartijn642.papyrus.api.screen.Rect;
 import com.supermartijn642.papyrus.api.screen.Widget;
+import com.supermartijn642.papyrus.core.screen.root.FocusOrder;
 import com.supermartijn642.papyrus.core.screen.widget.ScrollPanel;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
@@ -22,7 +23,7 @@ import java.util.function.ToDoubleFunction;
  * The rows of the config screen below each other, with a panel around each top section and the previews of sections over
  * them. The previews are the last children, so that they are drawn over the rows and get the mouse first.
  */
-final class ValueList extends ContainerWidget {
+final class ValueList extends ContainerWidget implements FocusOrder {
 
     /**
      * Between the edge of a top section's panel and the rows in it.
@@ -243,15 +244,31 @@ final class ValueList extends ContainerWidget {
     }
 
     /**
-     * How much of the top of the view a preview covers when the widget is scrolled there.
+     * The keyboard goes through the previews where they are on screen, not after all rows.
      */
-    int getCovered(Widget widget){
+    @Override
+    public List<? extends Widget> getFocusChildren(){
+        List<Widget> order = new ArrayList<>();
+        for(Widget child : this.getChildren()){
+            if(child instanceof ListPreview)
+                continue;
+            order.add(child);
+            if(child instanceof ListPreview.Space space)
+                order.add(space.getPreview());
+        }
+        return order;
+    }
+
+    /**
+     * The preview that stays above the widget's row while it scrolls, or null.
+     */
+    ListPreview getPreviewOver(Widget widget){
         int y = widget.getBounds().y();
         ListPreview above = null;
         for(Widget child : this.getChildren()){
             if(child instanceof ListPreview preview){
                 if(isInside(preview, widget))
-                    return 0;
+                    return null;
                 continue;
             }
             if(child.getBounds().y() > y)
@@ -261,6 +278,14 @@ final class ValueList extends ContainerWidget {
             else if(!(child instanceof CardRow))
                 above = null;
         }
+        return above;
+    }
+
+    /**
+     * How much of the top of the view a preview covers when the widget is scrolled there.
+     */
+    int getCovered(Widget widget){
+        ListPreview above = this.getPreviewOver(widget);
         return above == null ? 0 : above.getBounds().height();
     }
 
