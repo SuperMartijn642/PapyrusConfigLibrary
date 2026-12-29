@@ -215,7 +215,11 @@ public class ScreenPicturesTest extends ShowcaseTestBase {
         this.search("reward").hover(300, 82).save("preview-item");
         this.search("allowed").hover(300, 82).save("preview-filter");
         this.search("mob").hover(300, 82).save("preview-entity");
-        this.search("cooldown").hover(300, 82).save("preview-tooltip");
+        this.search("spawnHeight").hover(300, 82).save("preview-tooltip");
+        this.search("cooldown").hover(300, 82).save("preview-animated");
+        this.search("overlay").hover(300, 82).save("preview-swatch");
+        this.search("sound").hover(300, 82).save("preview-sound");
+        this.search("greeting").hover(300, 82).save("preview-caption");
         this.config(480, 270, 3).save("preview-list").scroll(-2).save("preview-list-pinned").scroll(-6).save("preview-list-leaving");
         this.config(480, 270, 3).click(393, 54).save("preview-list-hidden");
         this.config(480, 270, 3).click(311, 199).save("preview-info");

@@ -1,18 +1,25 @@
 package com.supermartijn642.papyrus.client;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.AnimationClock;
+import com.supermartijn642.papyrus.api.screen.AnimationMode;
 import com.supermartijn642.papyrus.api.screen.DrawContext;
 import com.supermartijn642.papyrus.api.screen.Rect;
 import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.core.Messages;
 import com.supermartijn642.papyrus.core.screen.widget.Icons;
 import com.supermartijn642.papyrus.core.screen.widget.Tooltips;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
@@ -22,6 +29,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -36,10 +44,12 @@ import java.util.List;
  * Everything flat is drawn without a depth test, so it comes out in the order it's drawn. Items and entities need the
  * depth test, and are raised above the ones drawn before them at the same place.
  * <p>
- * Items are drawn by the game without a colour, so {@link #pushAlpha(float)} does not fade them.
+ * Items are drawn straight to the screen, so scaling the pose draws them sharp at any size. The game draws them without
+ * a colour, so faded ones are drawn by {@link FadedItems}.
  */
 public final class GuiGraphicsDrawContext implements DrawContext {
 
+    private static final int ITEM_SIZE = 16;
     private static final int FULL_BRIGHT = 15728880;
     /**
      * How far behind and in front of the screen an item and its decorations reach, as the game draws them.
@@ -177,23 +187,85 @@ public final class GuiGraphicsDrawContext implements DrawContext {
 
     @Override
     public void item(ItemStack stack, int x, int y){
-        if(!stack.isEmpty())
-            this.drawRaised(x, y, ITEM_BACK, ITEM_FRONT, () -> this.graphics.renderItem(stack, x, y));
+        this.item(stack, x, y, ITEM_SIZE);
+    }
+
+    @Override
+    public void item(ItemStack stack, int x, int y, int size){
+        if(stack.isEmpty() || size <= 0 || this.alpha <= 0)
+            return;
+        float scale = size / (float)ITEM_SIZE;
+        // An item gets as deep as it gets large, its back stays where the game's own items have theirs
+        this.drawRaised(x, y, size, ITEM_BACK, ITEM_BACK + (ITEM_FRONT - ITEM_BACK) * scale, () -> {
+            PoseStack pose = this.graphics.pose();
+            pose.pushPose();
+            pose.translate(x, y, ITEM_BACK * (1 - scale));
+            pose.scale(scale, scale, scale);
+            if(this.alpha >= 1)
+                this.graphics.renderItem(stack, 0, 0);
+            else{
+                // Models may reach past their square, so the part to fade is twice as wide and high
+                Matrix4f matrix = pose.last().pose();
+                Vector3f from = matrix.transformPosition(-ITEM_SIZE / 2f, -ITEM_SIZE / 2f, 0, new Vector3f());
+                Vector3f to = matrix.transformPosition(ITEM_SIZE * 1.5f, ITEM_SIZE * 1.5f, 0, new Vector3f());
+                FadedItems.draw(
+                    this.graphics, Math.min(from.x, to.x), Math.min(from.y, to.y), Math.max(from.x, to.x), Math.max(from.y, to.y),
+                    this.alpha, () -> this.graphics.renderItem(stack, 0, 0)
+                );
+            }
+            pose.popPose();
+        });
     }
 
     @Override
     public void itemDecorations(ItemStack stack, int x, int y){
-        if(!stack.isEmpty())
-            this.drawRaised(x, y, DECORATIONS_BACK, DECORATIONS_FRONT, () -> this.graphics.renderItemDecorations(this.text.getFont(), stack, x, y));
+        if(this.alpha >= 1){
+            if(!stack.isEmpty())
+                this.drawRaised(
+                    x, y, ITEM_SIZE, DECORATIONS_BACK, DECORATIONS_FRONT,
+                    () -> this.graphics.renderItemDecorations(this.text.getFont(), stack, x, y)
+                );
+            return;
+        }
+        // The game draws these without a colour
+        if(stack.isEmpty())
+            return;
+        if(stack.isBarVisible()){
+            this.fill(x + 2, y + 13, 13, 2, 0xFF000000);
+            this.fill(x + 2, y + 13, stack.getBarWidth(), 1, 0xFF000000 | stack.getBarColor());
+        }
+        if(stack.getCount() != 1){
+            String count = String.valueOf(stack.getCount());
+            this.text(count, x + 17 - this.text.getFont().width(count), y + 9, 0xFFFFFFFF, true);
+        }
+    }
+
+    @Override
+    public void blockTexture(ResourceLocation sprite, int x, int y, int width, int height, int colour){
+        if(width <= 0 || height <= 0)
+            return;
+        TextureAtlasSprite texture = Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(sprite);
+        SpriteContents contents = texture.contents();
+        if(contents.getUniqueFrames().count() <= 1 || this.clock.getMode() == AnimationMode.ON){
+            this.drawTextured(colour, () -> this.graphics.blit(x, y, 0, width, height, texture));
+            return;
+        }
+        // The atlas moves along with the game, so a still picture comes from the first frame of the texture's file
+        ResourceLocation file = contents.name().withPath(path -> "textures/" + path + ".png");
+        // Loaded textures don't tell their size, so the graphics card is asked for it
+        Minecraft.getInstance().getTextureManager().getTexture(file).bind();
+        int wholeWidth = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        int wholeHeight = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+        this.texture(file, x, y, width, height, 0, 0, contents.width(), contents.height(), wholeWidth, wholeHeight, colour);
     }
 
     /**
-     * Draws something with depth into the square of 16 units at the position, {@link #raise raised} as far as needed.
+     * Draws something with depth into the square at the position, {@link #raise raised} as far as needed.
      */
-    private void drawRaised(int x, int y, float back, float front, Runnable drawing){
+    private void drawRaised(int x, int y, int size, float back, float front, Runnable drawing){
         Matrix4f matrix = this.graphics.pose().last().pose();
         Vector3f from = matrix.transformPosition(x, y, 0, new Vector3f());
-        Vector3f to = matrix.transformPosition(x + 16, y + 16, 0, new Vector3f());
+        Vector3f to = matrix.transformPosition(x + size, y + size, 0, new Vector3f());
         float raise = this.raise(
             Math.min(from.x, to.x), Math.min(from.y, to.y), Math.max(from.x, to.x), Math.max(from.y, to.y), back, front
         );
@@ -241,8 +313,14 @@ public final class GuiGraphicsDrawContext implements DrawContext {
     @Override
     public void texture(ResourceLocation texture, int x, int y, int width, int height, float u, float v, int partWidth, int partHeight,
                         int textureWidth, int textureHeight){
+        this.texture(texture, x, y, width, height, u, v, partWidth, partHeight, textureWidth, textureHeight, 0xFFFFFFFF);
+    }
+
+    @Override
+    public void texture(ResourceLocation texture, int x, int y, int width, int height, float u, float v, int partWidth, int partHeight,
+                        int textureWidth, int textureHeight, int colour){
         this.drawTextured(
-            0xFFFFFFFF,
+            colour,
             () -> this.graphics.blit(texture, x, y, width, height, u, v, partWidth, partHeight, textureWidth, textureHeight)
         );
     }
