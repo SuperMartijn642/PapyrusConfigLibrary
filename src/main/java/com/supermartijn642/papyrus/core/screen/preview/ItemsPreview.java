@@ -2,7 +2,10 @@ package com.supermartijn642.papyrus.core.screen.preview;
 
 import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.DrawContext;
+import com.supermartijn642.papyrus.api.screen.KeyInput;
+import com.supermartijn642.papyrus.api.screen.Keys;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
+import com.supermartijn642.papyrus.api.screen.Narration;
 import com.supermartijn642.papyrus.api.screen.Rect;
 import com.supermartijn642.papyrus.api.screen.ScreenContext;
 import com.supermartijn642.papyrus.api.screen.Widget;
@@ -34,7 +37,7 @@ public final class ItemsPreview extends PreviewWidget {
     private final IntFunction<Message> caption;
     private final InfoMark mark;
     private long pageMillis = -1;
-    private int page;
+    private int page, pages = 1;
     private ItemStack hovered;
 
     /**
@@ -93,6 +96,7 @@ public final class ItemsPreview extends PreviewWidget {
         else if(items.isEmpty())
             area = caption(context, area, Message.translatable("papyrus.preview.no_items", "No items"));
         if(items.isEmpty()){
+            this.pages = 1;
             emptySlot(context, area);
             return;
         }
@@ -165,11 +169,7 @@ public final class ItemsPreview extends PreviewWidget {
     }
 
     private void item(DrawContext context, ItemStack stack, int x, int y, int scale, int mouseX, int mouseY){
-        context.pushTransform();
-        context.translate(x, y);
-        context.scale(scale, scale);
-        context.item(stack, 0, 0);
-        context.popTransform();
+        context.item(stack, x, y, ICON * scale);
         if(new Rect(x, y, ICON * scale, ICON * scale).contains(mouseX, mouseY))
             this.hovered = stack;
     }
@@ -186,7 +186,40 @@ public final class ItemsPreview extends PreviewWidget {
             this.pageMillis = millis;
         }
         this.page %= pages;
+        this.pages = pages;
         return this.page;
+    }
+
+    private void turnPage(int by){
+        this.page = Math.floorMod(this.page + by, this.pages);
+        this.pageMillis = -1;
+    }
+
+    /**
+     * Only when there is something to leaf through.
+     */
+    @Override
+    public boolean isFocusable(){
+        return this.isVisible() && this.pages > 1;
+    }
+
+    @Override
+    public boolean keyPressed(KeyInput input){
+        if(!this.isFocused() || this.pages <= 1)
+            return false;
+        if(input.is(Keys.LEFT))
+            this.turnPage(-1);
+        else if(input.is(Keys.RIGHT) || input.isActivate())
+            this.turnPage(1);
+        else
+            return false;
+        return true;
+    }
+
+    @Override
+    public void narrate(Narration narration){
+        if(this.pages > 1)
+            narration.usage(Message.translatable("papyrus.widget.usage.pages", "Left and Right show other items"));
     }
 
     @Override
