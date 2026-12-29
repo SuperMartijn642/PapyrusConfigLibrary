@@ -6,6 +6,7 @@ import com.supermartijn642.papyrus.api.screen.Keys;
 import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.api.screen.preview.PreviewSound;
 import com.supermartijn642.papyrus.api.screen.preview.Previews;
+import com.supermartijn642.papyrus.core.screen.FakeDrawContext;
 import com.supermartijn642.papyrus.core.screen.FakeScreenPlatform;
 import com.supermartijn642.papyrus.core.screen.PapyrusScreens;
 import com.supermartijn642.papyrus.core.screen.PlayingSound;
@@ -42,9 +43,11 @@ public class SoundPreviewTest {
         return SoundEvent.createVariableRangeEvent(ResourceLocation.withDefaultNamespace(name));
     }
 
-    @Test
-    public void playsWhatTheValuesSayAtThePressAndStopsWithTheScreen(){
-        FakeScreenPlatform platform = new FakeScreenPlatform() {
+    /**
+     * Sounds play on until they're stopped, as music does.
+     */
+    private FakeScreenPlatform platform(){
+        return new FakeScreenPlatform() {
             @Override
             public PlayingSound playSound(SoundEvent sound, SoundSource category, float volume, float pitch){
                 String name = sound.getLocation().getPath();
@@ -67,6 +70,31 @@ public class SoundPreviewTest {
                 };
             }
         };
+    }
+
+    @Test
+    public void soundsWithoutAnEndAreStopped(){
+        FakeScreenPlatform platform = this.platform();
+        PapyrusScreens.setPlatform(platform);
+        ScreenRoot root = new ScreenRoot(platform, Message.literal("Test"),
+            Previews.sound(PreviewSound.of(Message.literal("Music"), sound("music"), SoundSource.MUSIC)));
+        root.init(200, 100);
+        root.render(new FakeDrawContext(platform.getText(), root.getClock(), 200, 100), 0, 0, 0, 1000);
+        root.keyPressed(new KeyInput(Keys.TAB, 0, 0));
+        root.keyPressed(new KeyInput(Keys.ENTER, 0, 0));
+        // The screen's clock only counts a part of long gaps between frames
+        for(int millis = 1050; millis <= 20000; millis += 50)
+            root.render(new FakeDrawContext(platform.getText(), root.getClock(), 200, 100), 0, 0, 0, millis);
+        assertEquals(List.of("music 1.0"), this.played);
+        for(int millis = 20050; millis <= 40000; millis += 50)
+            root.render(new FakeDrawContext(platform.getText(), root.getClock(), 200, 100), 0, 0, 0, millis);
+        assertEquals(List.of("music 1.0", "stop music"), this.played);
+        root.removed();
+    }
+
+    @Test
+    public void playsWhatTheValuesSayAtThePressAndStopsWithTheScreen(){
+        FakeScreenPlatform platform = this.platform();
         PapyrusScreens.setPlatform(platform);
         boolean[] electronic = new boolean[1];
         SoundEvent blip = sound("blip"), click = sound("click");
