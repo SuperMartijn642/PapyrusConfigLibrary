@@ -47,6 +47,11 @@ public class Stepper extends WidgetBase {
     private int held;
     private long nextRepeat;
     private boolean drawn;
+    private boolean dimmed;
+    /**
+     * The lowest and highest number, shown below the buttons; null where the number has no such end.
+     */
+    private Message lowest, highest;
 
     /**
      * @param onStep gets the number of steps, negative downwards
@@ -75,6 +80,29 @@ public class Stepper extends WidgetBase {
     }
 
     /**
+     * Shows the lowest and highest number in small text below, like the ends of a slider.
+     *
+     * @param lowest  null when there is no lowest number
+     * @param highest null when there is no highest number
+     */
+    public Stepper showEnds(Message lowest, Message highest){
+        this.lowest = lowest;
+        this.highest = highest;
+        return this;
+    }
+
+    private boolean hasEnds(){
+        return this.lowest != null || this.highest != null;
+    }
+
+    /**
+     * Draws the buttons faded, for a number that doesn't apply right now.
+     */
+    public void setDimmed(boolean dimmed){
+        this.dimmed = dimmed;
+    }
+
+    /**
      * Called with true when the mouse starts holding a button and false when it lets go, for undo groups.
      */
     public Stepper holdListener(Consumer<Boolean> listener){
@@ -95,13 +123,40 @@ public class Stepper extends WidgetBase {
      */
     public Rect getEditArea(){
         Rect bounds = this.getBounds();
-        return new Rect(bounds.x() + BUTTON_WIDTH, bounds.y(), Math.max(0, bounds.width() - 2 * BUTTON_WIDTH), bounds.height());
+        Rect box = this.box();
+        return new Rect(box.x() + BUTTON_WIDTH, box.y(), Math.max(0, box.width() - 2 * BUTTON_WIDTH), box.height());
+    }
+
+    /**
+     * The buttons and the number between them, without the ends below.
+     */
+    private Rect box(){
+        Rect bounds = this.getBounds();
+        return this.hasEnds() ? new Rect(bounds.x(), bounds.y(), bounds.width(), Math.min(bounds.height(), Theme.BUTTON_HEIGHT)) : bounds;
     }
 
     @Override
     public int getPreferredWidth(){
         int needed = Controls.textWidth(this, this.text) + 2 * BUTTON_WIDTH + 8;
+        if(this.hasEnds())
+            needed = Math.max(needed, this.endsWidth());
         return Math.max(PREFERRED_WIDTH, Math.min(MAX_WIDTH, needed));
+    }
+
+    /**
+     * How wide the control has to be for the two ends not to touch.
+     */
+    private int endsWidth(){
+        ScreenContext context = this.getContext();
+        if(context == null)
+            return 0;
+        TextMetrics metrics = context.getText();
+        int width = 0;
+        if(this.lowest != null)
+            width += metrics.width(metrics.translate(this.lowest));
+        if(this.highest != null)
+            width += metrics.width(metrics.translate(this.highest));
+        return (int)Math.ceil(width * Slider.ENDS_SCALE) + 8;
     }
 
     @Override
@@ -111,7 +166,7 @@ public class Stepper extends WidgetBase {
 
     @Override
     public int getPreferredHeight(int width){
-        return Theme.BUTTON_HEIGHT;
+        return this.hasEnds() ? Slider.ENDS_HEIGHT : Theme.BUTTON_HEIGHT;
     }
 
     @Override
@@ -138,7 +193,9 @@ public class Stepper extends WidgetBase {
     private int buttonAt(double mouseX, double mouseY){
         if(!this.isHovered(mouseX, mouseY))
             return 0;
-        Rect bounds = this.getBounds();
+        Rect bounds = this.box();
+        if(mouseY >= bounds.bottom())
+            return 0;
         if(mouseX < bounds.x() + BUTTON_WIDTH)
             return -1;
         return mouseX >= bounds.right() - BUTTON_WIDTH ? 1 : 0;
@@ -202,7 +259,7 @@ public class Stepper extends WidgetBase {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY){
-        Rect bounds = this.getBounds();
+        Rect bounds = this.box();
         AnimationClock clock = context.getClock();
         TextMetrics metrics = context.getText();
         this.drawn = true;
@@ -224,16 +281,22 @@ public class Stepper extends WidgetBase {
         context.text(shown, middle.x() + (middle.width() - metrics.width(shown)) / 2, y, Theme.TEXT, false);
         context.popClip();
         Controls.focusOutline(context, this, bounds);
+        // Like the ends of a slider, hidden while the number doesn't apply
+        if(this.hasEnds() && !this.dimmed)
+            Slider.drawEnds(context, this.getBounds().x(), bounds.bottom() + 1, bounds.width(),
+                this.lowest == null ? "" : metrics.translate(this.lowest), this.highest == null ? "" : metrics.translate(this.highest),
+                this.isHovered(mouseX, mouseY) ? 1 : 0);
     }
 
     private void drawButton(DrawContext context, int x, Interaction interaction, boolean hovered, boolean plus){
         interaction.update(context, hovered);
         float hover = interaction.hover();
         int pushed = Math.round(interaction.press());
-        int y = this.getBounds().y() + (this.getBounds().height() - BUTTON_WIDTH) / 2 + pushed;
+        int y = this.box().y() + (this.box().height() - BUTTON_WIDTH) / 2 + pushed;
+        float strength = this.dimmed ? 0.35f : 1;
         Shapes.round(context, x + 1, y + 1, BUTTON_WIDTH - 2, BUTTON_WIDTH - 2 - pushed, Theme.RADIUS,
-            Shapes.mix(Theme.TRACK_OFF, Theme.ACCENT, hover));
-        int colour = Shapes.mix(Theme.TEXT, Theme.TEXT_ON_ACCENT, hover);
+            Shapes.withAlpha(Shapes.mix(Theme.TRACK_OFF, Theme.ACCENT, hover), strength));
+        int colour = Shapes.withAlpha(Shapes.mix(Theme.TEXT, Theme.TEXT_ON_ACCENT, hover), strength);
         // The sign is an odd number of pixels wide in a circle that is even, so its center needs half a pixel
         context.pushTransform();
         context.translate(0.5f, 0.5f);
