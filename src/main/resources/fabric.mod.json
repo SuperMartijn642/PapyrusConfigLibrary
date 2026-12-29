@@ -43,8 +43,13 @@
     "fabricloader": "${fabric_loader_dependency}",
     "fabric": "${fabric_api_dependency}",
     "minecraft": "${minecraft_dependency}",
-    "java": "${java_dependency}",
+    "java": "${java_dependency}"
+  },
+  "recommends": {
     "${compat_mod_id}": ">=${compat_mod_version}"
+  },
+  "breaks": {
+    "${compat_mod_id}": "<${compat_mod_version}"
   },
 
   "custom": {
