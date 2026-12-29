@@ -2,6 +2,7 @@ package com.supermartijn642.papyrus.client;
 
 import com.mojang.realmsclient.RealmsMainScreen;
 import com.supermartijn642.papyrus.api.screen.TextMetrics;
+import com.supermartijn642.papyrus.core.screen.PlayingSound;
 import com.supermartijn642.papyrus.core.screen.ScreenPlatform;
 import com.supermartijn642.papyrus.core.screen.WorldState;
 import com.supermartijn642.papyrus.core.screen.root.ScreenRoot;
@@ -23,11 +24,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import javax.sound.sampled.AudioFormat;
 
 /**
  * The parts of {@link ScreenPlatform} that only need Minecraft: world state, text, clipboard, sounds, opening files and

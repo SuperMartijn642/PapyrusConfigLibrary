@@ -1,9 +1,11 @@
 package com.supermartijn642.papyrus.fabric.client.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.supermartijn642.papyrus.client.PapyrusScreen;
 import com.supermartijn642.papyrus.core.PapyrusConfig;
 import com.supermartijn642.papyrus.core.screen.PapyrusScreens;
 import com.supermartijn642.papyrus.core.screen.PauseButtonPosition;
+import com.supermartijn642.papyrus.core.screen.ScreenWarmUp;
 import com.supermartijn642.papyrus.fabric.client.PapyrusClient;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -71,6 +73,7 @@ public final class ScreenHooks {
     // Buttons
 
     private static void onScreenInit(Screen screen){
+        ScreenWarmUp.start(PapyrusScreen.class);
         if(screen instanceof PauseScreen pauseScreen){
             if(pauseScreen.showsPauseMenu() && PapyrusConfig.PAUSE_MENU_BUTTON.get() && !hasIntegrationMod())
                 addButton(screen, PapyrusConfig.PAUSE_MENU_BUTTON_POSITION.get(), true);
