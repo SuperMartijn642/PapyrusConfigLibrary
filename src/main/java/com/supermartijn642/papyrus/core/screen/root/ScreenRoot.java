@@ -429,10 +429,27 @@ public final class ScreenRoot implements ScreenContext {
             return true;
         this.begin();
         try{
-            return this.getTopFocusManager().getLayer().mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+            Widget layer = this.getTopFocusManager().getLayer();
+            if(this.pressedLayer == layer && holdScroll(layer, mouseX, mouseY, scrollX, scrollY))
+                return true;
+            return layer.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         }finally{
             this.end();
         }
+    }
+
+    /**
+     * Gives the scroll to the {@link ScrollHolder} being dragged in, if there is one, wherever the mouse is.
+     */
+    private static boolean holdScroll(Widget widget, double mouseX, double mouseY, double scrollX, double scrollY){
+        if(widget instanceof ScrollHolder holder && holder.holdScroll(mouseX, mouseY, scrollX, scrollY))
+            return true;
+        double childY = widget.toChildY(mouseY);
+        for(Widget child : widget.getChildren()){
+            if(child.isVisible() && holdScroll(child, mouseX, childY, scrollX, scrollY))
+                return true;
+        }
+        return false;
     }
 
     public boolean keyPressed(KeyInput input){
@@ -506,10 +523,30 @@ public final class ScreenRoot implements ScreenContext {
     public void narrate(Narration narration, int mouseX, int mouseY){
         Widget widget = this.getNarratedWidget(mouseX, mouseY);
         this.narrationTarget = null;
-        if(widget != null)
-            widget.narrate(this.named(widget, narration));
-        else
+        if(widget == null){
             narration.title(this.title);
+            return;
+        }
+        Narration named = this.named(widget, narration);
+        NarrationFrame frame = this.frameOf(widget);
+        if(frame != null)
+            frame.narrate(widget, named);
+        else
+            widget.narrate(named);
+    }
+
+    private NarrationFrame frameOf(Widget widget){
+        for(int i = this.layerFocus.size() - 1; i >= -1; i--){
+            FocusManager manager = i < 0 ? this.baseFocus : this.layerFocus.get(i);
+            List<Widget> path = FocusManager.getPath(manager.getLayer(), widget);
+            for(int parent = path.size() - 2; parent >= 0; parent--){
+                if(path.get(parent) instanceof NarrationFrame frame)
+                    return frame;
+            }
+            if(!path.isEmpty())
+                return null;
+        }
+        return null;
     }
 
     /**
