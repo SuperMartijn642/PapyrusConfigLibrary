@@ -38,6 +38,7 @@ final class DetailsPane extends WidgetBase {
     private static final int NOTE_ICON_SIZE = 8, NOTE_ICON_SPACE = 13;
     private static final float SMALL = 0.75f;
     private static final int SLIDE = 8;
+    private static final int SCROLL_LINES = 2;
     private static final int CHANGE_MILLIS = 180;
     private static final int PREVIEW_INSET = 4, PREVIEW_GAP = 8;
     private static final int MIN_PREVIEW_HEIGHT = 40, MAX_PREVIEW_HEIGHT = 112;
@@ -63,6 +64,7 @@ final class DetailsPane extends WidgetBase {
     private Object shown;
     private boolean drawn;
     private int scroll, contentHeight;
+    private List<Integer> stops = List.of(0);
     private Rect textArea = Rect.EMPTY;
 
     /**
@@ -141,7 +143,7 @@ final class DetailsPane extends WidgetBase {
         int y = 0;
         // The dialog has the name as its title
         if(this.fixed == null)
-            y = title(pieces, text, edit.getName(), edit, null, this.page.getIcons().get(edit).isEmpty() ? 0 : EntryIcons.SPACE, width);
+            y = title(pieces, text, this.page.getTitle(edit), edit, null, this.page.getIcons().get(edit).isEmpty() ? 0 : EntryIcons.SPACE, width);
         Message description = edit.getDescription();
         if(description != null)
             y = write(pieces, text, description, 0, y, width, Theme.TEXT_MUTED);
@@ -368,18 +370,25 @@ final class DetailsPane extends WidgetBase {
         Rect bounds = anchored ? new Rect(area.x(), area.y(), area.width(), area.height() - footer.height()) : area;
         this.textArea = bounds;
         this.contentHeight = content.height() + (anchored ? 0 : BLOCK_GAP + footer.height());
-        this.scroll = Math.max(0, Math.min(this.scroll, this.contentHeight - bounds.height()));
+        List<TextSpan> spans = new ArrayList<>();
+        addSpans(spans, content, 0, text);
+        if(!anchored)
+            addSpans(spans, footer, content.height() + BLOCK_GAP, text);
+        this.stops = scrollStops(spans, this.contentHeight - bounds.height());
+        this.scroll = this.stops.get(stopIndex(this.stops, this.scroll));
         int left = bounds.x() + INSET;
         int top = bounds.y() - this.scroll;
+        // Ends after a whole line, not halfway through one
+        Rect shownBounds = new Rect(bounds.x(), bounds.y(), bounds.width(), shownHeight(spans, this.scroll, this.contentHeight, bounds.height()));
 
         context.pushAlpha(arrived);
-        context.pushClip(bounds);
+        context.pushClip(shownBounds);
         context.pushTransform();
         if(arrived < 1 && clock.getMode() == AnimationMode.ON)
             context.translate((1 - arrived) * SLIDE, 0);
-        this.draw(context, content, left, top, bounds);
+        this.draw(context, content, left, top, shownBounds);
         if(!anchored)
-            this.drawFooter(context, footer, left, top + content.height() + BLOCK_GAP, width, bounds);
+            this.drawFooter(context, footer, left, top + content.height() + BLOCK_GAP, width, shownBounds);
         context.popTransform();
         context.popClip();
         if(anchored)
@@ -392,6 +401,61 @@ final class DetailsPane extends WidgetBase {
             int thumbY = bounds.y() + (bounds.height() - thumb) * this.scroll / (this.contentHeight - bounds.height());
             context.fill(bounds.right() - 3, thumbY, 2, thumb, Theme.TEXT_DISABLED);
         }
+    }
+
+    /**
+     * Where a line of text starts and ends in the scrolled content.
+     */
+    record TextSpan(int top, int bottom) {
+    }
+
+    private static void addSpans(List<TextSpan> spans, Content content, int offset, TextMetrics text){
+        for(Piece piece : content.pieces()){
+            if(piece instanceof Line line)
+                spans.add(new TextSpan(offset + line.y(), offset + line.y() + (line.small() ? Math.round(text.lineHeight() * SMALL) : text.lineHeight())));
+        }
+    }
+
+    /**
+     * The places the text scrolls to, so that it starts with a whole line: the top, then the lines up to the first one from
+     * which the rest fits.
+     *
+     * @param overflow how much taller the content is than its area
+     */
+    static List<Integer> scrollStops(List<TextSpan> spans, int overflow){
+        List<Integer> stops = new ArrayList<>();
+        stops.add(0);
+        for(TextSpan span : spans){
+            int last = stops.get(stops.size() - 1);
+            if(last >= overflow)
+                break;
+            if(span.top() > last)
+                stops.add(span.top());
+        }
+        if(stops.get(stops.size() - 1) < overflow)
+            stops.add(overflow);
+        return stops;
+    }
+
+    private static int stopIndex(List<Integer> stops, int scroll){
+        int index = 0;
+        while(index + 1 < stops.size() && stops.get(index + 1) <= scroll)
+            index++;
+        return index;
+    }
+
+    /**
+     * How much of the area shows: up to the end of the last line that fits whole.
+     */
+    static int shownHeight(List<TextSpan> spans, int scroll, int contentHeight, int height){
+        if(contentHeight - scroll <= height)
+            return height;
+        int shown = 0;
+        for(TextSpan span : spans){
+            if(span.bottom() - scroll <= height)
+                shown = Math.max(shown, span.bottom() - scroll);
+        }
+        return shown > 0 ? shown : height;
     }
 
     private void drawFooter(DrawContext context, Content footer, int left, int top, int width, Rect visible){
@@ -439,9 +503,10 @@ final class DetailsPane extends WidgetBase {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY){
         if(this.preview.mouseScrolled(mouseX, mouseY, scrollX, scrollY))
             return true;
-        if(!this.getBounds().contains(mouseX, mouseY) || this.contentHeight <= this.textArea.height())
+        if(!this.getBounds().contains(mouseX, mouseY) || this.contentHeight <= this.textArea.height() || scrollY == 0)
             return false;
-        this.scroll = Math.max(0, Math.min(this.contentHeight - this.textArea.height(), this.scroll - (int)Math.round(scrollY * 12)));
+        int index = stopIndex(this.stops, this.scroll) + (scrollY > 0 ? -SCROLL_LINES : SCROLL_LINES);
+        this.scroll = this.stops.get(Math.max(0, Math.min(this.stops.size() - 1, index)));
         return true;
     }
 
