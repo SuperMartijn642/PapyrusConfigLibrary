@@ -4,6 +4,11 @@ import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.DrawContext;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
 import com.supermartijn642.papyrus.api.screen.Rect;
+import com.supermartijn642.papyrus.api.screen.ScreenContext;
+import com.supermartijn642.papyrus.api.screen.Widget;
+import com.supermartijn642.papyrus.core.screen.widget.InfoMark;
+import com.supermartijn642.papyrus.core.screen.widget.Shapes;
+import com.supermartijn642.papyrus.core.screen.widget.Theme;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 
@@ -22,10 +27,12 @@ public final class ItemsPreview extends PreviewWidget {
     private static final int GAP = 4;
     private static final int LARGE_SCALE = 3;
     private static final int CYCLE_MILLIS = 1000, PAGE_MILLIS = 3000;
+    private static final int MARK_GAP = 3;
 
     private final Supplier<List<ItemStack>> items;
     private final boolean cycling;
     private final IntFunction<Message> caption;
+    private final InfoMark mark;
     private long pageMillis = -1;
     private int page;
     private ItemStack hovered;
@@ -35,9 +42,37 @@ public final class ItemsPreview extends PreviewWidget {
      * @param caption the text below them for how many there are, or null
      */
     public ItemsPreview(Supplier<List<ItemStack>> items, boolean cycling, IntFunction<Message> caption){
+        this(items, cycling, caption, null);
+    }
+
+    /**
+     * @param notes what to say in the tooltip of an info icon after the caption, the icon being left out without any,
+     *              or null for never one
+     */
+    ItemsPreview(Supplier<List<ItemStack>> items, boolean cycling, IntFunction<Message> caption, Supplier<List<Message>> notes){
         this.items = Objects.requireNonNull(items);
         this.cycling = cycling;
         this.caption = caption;
+        this.mark = notes == null ? null : new InfoMark(notes);
+    }
+
+    @Override
+    public List<? extends Widget> getChildren(){
+        return this.mark == null ? List.of() : List.of(this.mark);
+    }
+
+    @Override
+    public void attach(ScreenContext context){
+        super.attach(context);
+        if(this.mark != null)
+            this.mark.attach(context);
+    }
+
+    @Override
+    public void detach(){
+        if(this.mark != null)
+            this.mark.detach();
+        super.detach();
     }
 
     @Override
@@ -54,16 +89,17 @@ public final class ItemsPreview extends PreviewWidget {
         List<ItemStack> items = this.items.get();
         Rect area = this.getBounds();
         if(this.caption != null)
-            area = caption(context, area, this.caption.apply(items.size()));
+            area = this.captionWithMark(context, area, this.caption.apply(items.size()), mouseX, mouseY);
+        else if(items.isEmpty())
+            area = caption(context, area, Message.translatable("papyrus.preview.no_items", "No items"));
         if(items.isEmpty()){
-            if(this.caption == null)
-                centered(context, area, Message.translatable("papyrus.preview.no_items", "No items"));
+            emptySlot(context, area);
             return;
         }
 
         if(this.cycling || items.size() == 1){
             int index = this.advance(context, items.size(), CYCLE_MILLIS);
-            int scale = Math.max(1, Math.min(LARGE_SCALE, Math.min(area.width(), area.height()) / ICON));
+            int scale = largeScale(area);
             this.item(context, items.get(index), area.x() + (area.width() - ICON * scale) / 2, area.y() + (area.height() - ICON * scale) / 2, scale, mouseX, mouseY);
             return;
         }
@@ -81,6 +117,46 @@ public final class ItemsPreview extends PreviewWidget {
         int top = area.y() + (area.height() - gridRows * cell) / 2 + GAP * scale / 2;
         for(int i = 0; i < shown; i++)
             this.item(context, items.get(start + i), left + i % columns * cell, top + i / columns * cell, scale, mouseX, mouseY);
+    }
+
+    private Rect captionWithMark(DrawContext context, Rect area, Message message, int mouseX, int mouseY){
+        boolean marked = this.mark != null && hasCaption(context, area) && !this.mark.getTooltip().isEmpty();
+        if(this.mark != null)
+            this.mark.setVisible(marked);
+        if(!marked)
+            return caption(context, area, message);
+        int height = captionHeight(context);
+        int width = context.getText().width(message);
+        int left = area.x() + (area.width() - width - MARK_GAP - InfoMark.SIZE) / 2;
+        int y = area.bottom() - height + 2;
+        context.text(message, left, y, Theme.TEXT_MUTED, false);
+        this.mark.setBounds(new Rect(left + width + MARK_GAP, y - 2, InfoMark.SIZE, InfoMark.SIZE));
+        this.mark.render(context, mouseX, mouseY);
+        return new Rect(area.x(), area.y(), area.width(), area.height() - height);
+    }
+
+    /**
+     * An item slot with a dashed edge, as large as a single item is drawn: there is nothing to show.
+     */
+    private static void emptySlot(DrawContext context, Rect area){
+        int side = ICON * largeScale(area);
+        int x = area.x() + (area.width() - side) / 2, y = area.y() + (area.height() - side) / 2;
+        Shapes.round(context, x, y, side, side, Theme.RADIUS, Shapes.withAlpha(Theme.TEXT_MUTED, 0.07f));
+        int dash = side > ICON ? 4 : 2;
+        int count = (side + dash) / (2 * dash);
+        int start = (side - (2 * count - 1) * dash) / 2;
+        int colour = Shapes.withAlpha(Theme.TEXT_MUTED, 0.6f);
+        for(int i = 0; i < count; i++){
+            int at = start + 2 * dash * i;
+            context.fill(x + at, y, dash, 1, colour);
+            context.fill(x + at, y + side - 1, dash, 1, colour);
+            context.fill(x, y + at, 1, dash, colour);
+            context.fill(x + side - 1, y + at, 1, dash, colour);
+        }
+    }
+
+    private static int largeScale(Rect area){
+        return Math.max(1, Math.min(LARGE_SCALE, Math.min(area.width(), area.height()) / ICON));
     }
 
     private static int fitting(Rect area, int scale){
@@ -117,6 +193,8 @@ public final class ItemsPreview extends PreviewWidget {
     public boolean mouseClicked(MouseInput input, boolean doubleClick){
         if(!input.isLeft() || !this.isHovered(input.x(), input.y()))
             return false;
+        if(this.mark != null && this.mark.isVisible() && this.mark.mouseClicked(input, doubleClick))
+            return true;
         this.page++;
         this.pageMillis = -1;
         return true;

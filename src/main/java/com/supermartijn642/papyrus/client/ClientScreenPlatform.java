@@ -3,9 +3,11 @@ package com.supermartijn642.papyrus.client;
 import com.mojang.blaze3d.Blaze3D;
 import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.core.PapyrusCore;
+import com.supermartijn642.papyrus.core.screen.PlayingSound;
 import com.supermartijn642.papyrus.core.screen.ScreenPlatform;
 import com.supermartijn642.papyrus.core.screen.WorldState;
 import com.supermartijn642.papyrus.core.screen.root.ScreenRoot;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -13,18 +15,32 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 
+import javax.sound.sampled.AudioFormat;
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * The parts of {@link ScreenPlatform} that only need Minecraft: world state, text, clipboard, sounds, opening files and
  * links, showing screens and registries. Each loader adds the mod list parts in a subclass.
  */
 public abstract class ClientScreenPlatform implements ScreenPlatform {
+
+    @Override
+    public List<TextColour> getTextColours(){
+        return Arrays.stream(ChatFormatting.values()).map(TextColor::fromLegacyFormat).filter(Objects::nonNull)
+            .map(colour -> new TextColour(colour.serialize(), colour.getValue())).toList();
+    }
 
     @Override
     public WorldState getWorldState(){

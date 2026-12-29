@@ -84,4 +84,18 @@ public interface ScreenPlatform {
      * The registry for pickers, or null when it isn't available outside a world.
      */
     <R> Registry<R> getRegistry(ResourceKey<? extends Registry<R>> registry);
+
+    /**
+     * Minecraft's colours for text, in the game's order, for the colour picker.
+     */
+    default List<TextColour> getTextColours(){
+        return List.of();
+    }
+
+    /**
+     * @param name the game's name of the colour, such as {@code dark_blue}
+     * @param rgb  the colour without alpha
+     */
+    record TextColour(String name, int rgb) {
+    }
 }
