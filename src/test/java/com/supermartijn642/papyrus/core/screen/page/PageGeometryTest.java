@@ -54,6 +54,18 @@ public class PageGeometryTest {
     }
 
     @Test
+    public void onlyASmallSidebarGrowsForItsNames(){
+        Rect small = new Rect(0, 0, 427, 240);
+        assertEquals(PageGeometry.SMALL_SIDEBAR_WIDTH, PageGeometry.compute(small, true, 0).sidebar().width());
+        assertEquals(110, PageGeometry.compute(small, true, 110).sidebar().width());
+        PageGeometry grown = PageGeometry.compute(small, true, 1000);
+        assertTrue(grown.sidebar().width() > 110 && grown.sidebar().width() <= PageGeometry.SIDEBAR_WIDTH);
+        assertTrue(grown.list().width() >= 260, "the list is " + grown.list().width() + " wide");
+        Rect large = new Rect(0, 0, 960, 540);
+        assertEquals(PageGeometry.compute(large, true), PageGeometry.compute(large, true, 1000));
+    }
+
+    @Test
     public void narrowHasNoSidebarOrPanel(){
         PageGeometry geometry = PageGeometry.compute(new Rect(0, 0, 320, 240), true);
         assertEquals(PageGeometry.Mode.NARROW, geometry.mode());
