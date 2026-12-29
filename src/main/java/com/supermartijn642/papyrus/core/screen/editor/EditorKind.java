@@ -18,6 +18,7 @@ public enum EditorKind {
     COMPOUND("compound"),
     INT_RANGE("int_range"),
     DOUBLE_RANGE("double_range"),
+    INT_RANGE_WITH_DEFAULT("int_range_with_default"),
     SIZE("size");
 
     private final String name;

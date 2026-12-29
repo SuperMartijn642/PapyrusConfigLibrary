@@ -15,6 +15,7 @@ import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.core.screen.ScreenPlatform;
 import com.supermartijn642.papyrus.core.screen.widget.ChildDescriber;
+import com.supermartijn642.papyrus.core.screen.widget.NarrationScope;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
 import com.supermartijn642.papyrus.core.screen.widget.TooltipAnchor;
 import com.supermartijn642.papyrus.core.screen.widget.Tooltips;
@@ -505,39 +506,37 @@ public final class ScreenRoot implements ScreenContext {
     public void narrate(Narration narration, int mouseX, int mouseY){
         Widget widget = this.getNarratedWidget(mouseX, mouseY);
         this.narrationTarget = null;
-        if(widget == null){
+        if(widget != null)
+            widget.narrate(this.named(widget, narration));
+        else
             narration.title(this.title);
-            return;
-        }
-        Message where = describeNarration(this.getTopFocusManager().getLayer(), widget);
-        widget.narrate(where == null ? narration : after(narration, where));
     }
 
     /**
-     * What the narrator says before the widget, from the widgets it is in, or null.
+     * The narration for a widget which puts the names of what it belongs to before its title, such as the setting's.
      */
-    private static Message describeNarration(Widget current, Widget target){
-        if(current instanceof ChildDescriber describer && current != target){
-            Message where = describer.describeNarration(target);
-            if(where != null)
-                return where;
+    private Narration named(Widget widget, Narration narration){
+        List<Widget> path = this.getTopFocusManager().getPath(widget);
+        List<Message> names = new ArrayList<>();
+        for(int i = 0; i < path.size() - 1; i++){
+            if(path.get(i) instanceof NarrationScope scope){
+                Message name = scope.getNarrationName(path.get(i + 1));
+                if(name != null)
+                    names.add(name);
+            }
         }
-        for(Widget child : current.getChildren()){
-            Message where = describeNarration(child, target);
-            if(where != null)
-                return where;
-        }
-        return null;
-    }
-
-    /**
-     * The narration with something said before the title.
-     */
-    private static Narration after(Narration narration, Message where){
+        if(names.isEmpty())
+            return narration;
         return new Narration() {
             @Override
             public void title(Message message){
-                narration.title(WidgetText.value(where, message));
+                TextMetrics text = ScreenRoot.this.getText();
+                // Some controls already say the name, such as the color buttons
+                int count = text.translate(message).startsWith(text.translate(names.get(names.size() - 1))) ? names.size() - 1 : names.size();
+                Message title = message;
+                for(int i = count - 1; i >= 0; i--)
+                    title = WidgetText.value(names.get(i), title);
+                narration.title(title);
             }
 
             @Override
