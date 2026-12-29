@@ -1,10 +1,13 @@
 package com.supermartijn642.papyrus.core.screen.page;
 
+import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.Papyrus;
 import com.supermartijn642.papyrus.api.screen.CharInput;
 import com.supermartijn642.papyrus.api.screen.KeyInput;
 import com.supermartijn642.papyrus.api.screen.Keys;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
+import com.supermartijn642.papyrus.api.screen.Narration;
+import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.core.ShowcaseTestBase;
 import com.supermartijn642.papyrus.core.screen.FakeDrawContext;
 import com.supermartijn642.papyrus.core.screen.FakeScreenPlatform;
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -49,6 +53,62 @@ public class ConfigScreenPageTest extends ShowcaseTestBase {
             this.render(root, size, 0, 0);
         }
         assertTrue(root.getLayers().isEmpty(), "a dialog that Escape doesn't close");
+    }
+
+    private String narratedTitle(ScreenRoot root){
+        Message[] title = new Message[1];
+        root.narrate(new Narration() {
+            @Override
+            public void title(Message message){
+                title[0] = message;
+            }
+
+            @Override
+            public void position(Message message){
+            }
+
+            @Override
+            public void hint(Message message){
+            }
+
+            @Override
+            public void usage(Message message){
+            }
+        }, 0, 0);
+        return title[0] == null ? "" : title[0].getText();
+    }
+
+    @Test
+    public void tabGoesFromAValueIntoItsPreviewAndBack(){
+        int[] size = {640, 360};
+        ScreenRoot root = ConfigScreenPage.createRoot(Papyrus.MODID, this.screenPlatform);
+        root.init(size[0], size[1]);
+        this.render(root, size, 0, 0);
+
+        // Tab on until the narrator says the focus is in a preview
+        Widget before = null;
+        String title = "";
+        for(int i = 0; i < 30 && !title.startsWith("Preview of"); i++){
+            before = root.getFocus();
+            press(root, Keys.TAB, 0);
+            this.render(root, size, 0, 0);
+            title = this.narratedTitle(root);
+        }
+        assertTrue(title.startsWith("Preview of"), "no preview is reached by Tab");
+        Widget preview = root.getFocus();
+
+        // The pane keeps showing it, also with the mouse over another row
+        this.render(root, size, 250, 200);
+        assertSame(preview, root.getFocus());
+        press(root, Keys.ESCAPE, 0);
+        assertSame(before, root.getFocus());
+        assertTrue(this.screenPlatform.closed.isEmpty());
+
+        press(root, Keys.TAB, 0);
+        assertSame(preview, root.getFocus());
+        press(root, Keys.TAB, Keys.MOD_SHIFT);
+        assertSame(before, root.getFocus());
+        root.removed();
     }
 
     @Test
