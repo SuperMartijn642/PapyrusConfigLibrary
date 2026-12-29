@@ -42,7 +42,9 @@ public class Slider extends WidgetBase {
      */
     static final int ENDS_HEIGHT = 22;
     private static final int ENDS_OFFSET = 6;
-    private static final float ENDS_SCALE = 0.75f;
+    static final float ENDS_SCALE = 0.75f;
+    private static final int MAX_ALTERNATIVE_WIDTH = 90;
+    private static final float DIMMED = 0.35f;
 
     private final double min, max, step;
     private final DoubleConsumer onChange;
@@ -57,6 +59,8 @@ public class Slider extends WidgetBase {
     private boolean dragging, drawn;
     private int valueWidth = -1, leastValueWidth = VALUE_WIDTH;
     private boolean ends;
+    private Message alternative;
+    private boolean showAlternative;
 
     /**
      * @param step 0 for none
@@ -103,6 +107,27 @@ public class Slider extends WidgetBase {
     public Slider showEnds(){
         this.ends = true;
         return this;
+    }
+
+    /**
+     * A text that can stand where the value is, like the name of a special number. The room for the value fits it too,
+     * up to a point.
+     */
+    public Slider alternative(Message text){
+        this.alternative = Objects.requireNonNull(text);
+        this.valueWidth = -1;
+        return this;
+    }
+
+    /**
+     * Shows the alternative text for the value, with the track dimmed.
+     */
+    public void showAlternative(boolean show){
+        this.showAlternative = show && this.alternative != null;
+    }
+
+    private Message valueText(){
+        return this.showAlternative ? this.alternative : this.text.apply(this.value);
     }
 
     /**
@@ -166,6 +191,8 @@ public class Slider extends WidgetBase {
         if(this.valueWidth >= 0)
             return this.valueWidth;
         int widest = Math.max(Controls.textWidth(this, this.text.apply(this.min)), Controls.textWidth(this, this.text.apply(this.max)));
+        if(this.alternative != null)
+            widest = Math.max(widest, Math.min(MAX_ALTERNATIVE_WIDTH, Controls.textWidth(this, this.alternative)));
         int width = widest + 6;
         // Without text metrics it's only an estimate, which isn't kept
         if(this.getContext() != null)
@@ -308,22 +335,23 @@ public class Slider extends WidgetBase {
         int trackWidth = this.trackWidth();
         int knobX = bounds.x() + KNOB_WIDTH / 2 + Math.round((trackWidth - KNOB_WIDTH) * this.position.get(clock));
         int trackY = bounds.y() + (bounds.height() - TRACK_HEIGHT) / 2;
-        Shapes.round(context, bounds.x(), trackY, knobX - bounds.x(), TRACK_HEIGHT, 2, Theme.ACCENT, Shapes.LEFT);
-        Shapes.round(context, knobX, trackY, bounds.x() + trackWidth - knobX, TRACK_HEIGHT, 2, Theme.TRACK_OFF, Shapes.RIGHT);
+        float strength = this.showAlternative ? DIMMED : 1;
+        Shapes.round(context, bounds.x(), trackY, knobX - bounds.x(), TRACK_HEIGHT, 2, Shapes.withAlpha(Theme.ACCENT, strength), Shapes.LEFT);
+        Shapes.round(context, knobX, trackY, bounds.x() + trackWidth - knobX, TRACK_HEIGHT, 2, Shapes.withAlpha(Theme.TRACK_OFF, strength), Shapes.RIGHT);
 
-        if(this.ends)
+        if(this.ends && !this.showAlternative)
             drawEnds(context, bounds, trackWidth, metrics.translate(this.text.apply(this.min)), metrics.translate(this.text.apply(this.max)), hovered);
 
         int knobY = bounds.y() + (bounds.height() - KNOB_HEIGHT) / 2;
         Rect knob = new Rect(knobX - KNOB_WIDTH / 2, knobY, KNOB_WIDTH, KNOB_HEIGHT);
         Shapes.pushScale(context, knob, 1 + 0.25f * (hovered * 0.5f + pressed * 0.5f));
-        Shapes.round(context, knob.x(), knob.y() + 1, KNOB_WIDTH, KNOB_HEIGHT, 3, 0x4C000000);
-        Shapes.round(context, knob, 3, Theme.KNOB);
+        Shapes.round(context, knob.x(), knob.y() + 1, KNOB_WIDTH, KNOB_HEIGHT, 3, Shapes.withAlpha(0x4C000000, strength));
+        Shapes.round(context, knob, 3, Shapes.withAlpha(Theme.KNOB, strength));
         context.popTransform();
 
-        String value = metrics.translate(this.text.apply(this.value));
+        String value = metrics.translate(this.valueText());
         String shown = metrics.shorten(value, this.valueWidth() - 2);
-        int colour = Shapes.mix(Theme.TEXT_MUTED, Theme.TEXT, 0.4f + 0.6f * hovered);
+        int colour = this.showAlternative ? Theme.TEXT : Shapes.mix(Theme.TEXT_MUTED, Theme.TEXT, 0.4f + 0.6f * hovered);
         context.text(shown, bounds.right() - metrics.width(shown), Controls.centerTextY(context, bounds.y(), bounds.height()), colour, false);
         Controls.focusOutline(context, this, bounds);
 
@@ -337,6 +365,10 @@ public class Slider extends WidgetBase {
      * @param hovered how far the hover effect is in, 0 to 1
      */
     static void drawEnds(DrawContext context, Rect bounds, int trackWidth, String low, String high, float hovered){
+        drawEnds(context, bounds.x(), bounds.y() + bounds.height() / 2 + ENDS_OFFSET, trackWidth, low, high, hovered);
+    }
+
+    static void drawEnds(DrawContext context, int x, int y, int trackWidth, String low, String high, float hovered){
         TextMetrics metrics = context.getText();
         low = withoutTrailingZeros(low);
         high = withoutTrailingZeros(high);
@@ -344,9 +376,8 @@ public class Slider extends WidgetBase {
         if(lowWidth + highWidth + 4 > trackWidth)
             return;
         int colour = Shapes.mix(Theme.TEXT_DISABLED, Theme.TEXT_MUTED, hovered);
-        float y = bounds.y() + bounds.height() / 2 + ENDS_OFFSET;
-        drawEnd(context, low, bounds.x() + 1, y, colour);
-        drawEnd(context, high, bounds.x() + trackWidth - highWidth, y, colour);
+        drawEnd(context, low, x + 1, y, colour);
+        drawEnd(context, high, x + trackWidth - highWidth, y, colour);
     }
 
     /**
@@ -388,7 +419,7 @@ public class Slider extends WidgetBase {
 
     @Override
     public void narrate(Narration narration){
-        Message state = this.text.apply(this.value);
+        Message state = this.valueText();
         narration.title(this.isEnabled() ? state : WidgetText.disabled(state));
         narration.usage(WidgetText.USAGE_SLIDER);
     }

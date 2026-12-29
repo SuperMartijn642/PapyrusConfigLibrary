@@ -381,7 +381,12 @@ public class ConfigFile {
     public String createHeader(){
         Set<ConfigSide> sides = EnumSet.noneOf(ConfigSide.class);
         for(ConfigImpl config : this.configs){
-            if(config.isPresent())
+            if(!config.isPresent())
+                continue;
+            // Sections and settings can have another side than the config itself
+            for(ValueImpl<?,?> value : config.getValues())
+                sides.add(value.getSide());
+            if(config.getValues().isEmpty())
                 sides.add(config.getSide());
         }
         List<String> lines = new ArrayList<>();

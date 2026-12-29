@@ -100,30 +100,31 @@ public final class BuiltinPreviews {
         Registry<R> registry = context.getRegistry(type.getRegistry());
         if(registry == null)
             return null;
-        // Of a blacklist the blocked ones, as those are what the player listed
+        Supplier<FilterContents> contents = cached(context, filter -> FilterContents.of(registry, filter, context.isWorldLoaded()));
         return new ItemsPreview(
-            cached(context, filter -> matching(registry, holder -> filter.test(holder) == filter.isWhitelist())), false,
+            () -> contents.get().items(), false,
             count -> context.getValue().isWhitelist() ? Message.translatable("papyrus.preview.allowed", "%s allowed", count)
-                : Message.translatable("papyrus.preview.blocked", "%s blocked", count)
+                : Message.translatable("papyrus.preview.blocked", "%s blocked", count),
+            () -> contents.get().notes()
         );
     }
 
     /**
      * Previews ask for their items every frame, so they are only looked up again when the value changed.
      */
-    private static <T> Supplier<List<ItemStack>> cached(ValuePreviewContext<T> context, Function<T,List<ItemStack>> lookup){
+    private static <T, R> Supplier<R> cached(ValuePreviewContext<T> context, Function<T,R> lookup){
         return new Supplier<>() {
             private T value;
-            private List<ItemStack> items;
+            private R found;
 
             @Override
-            public List<ItemStack> get(){
+            public R get(){
                 T current = context.getValue();
-                if(this.items == null || !context.getType().areEqual(this.value, current)){
-                    this.items = lookup.apply(current);
+                if(this.found == null || !context.getType().areEqual(this.value, current)){
+                    this.found = lookup.apply(current);
                     this.value = current;
                 }
-                return this.items;
+                return this.found;
             }
         };
     }
