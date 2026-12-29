@@ -31,6 +31,10 @@ public class Slider extends WidgetBase {
      * The room for the value at the right of the track, more for long values.
      */
     private static final int VALUE_WIDTH = 48;
+    /**
+     * Short tracks jump over many values with every pixel. Where there's no room for this one, a number gets a field.
+     */
+    private static final int MINIMUM_TRACK_WIDTH = 40;
     private static final int KNOB_WIDTH = 8, KNOB_HEIGHT = 10;
     private static final int TRACK_HEIGHT = 4;
     private static final int BUBBLE_HEIGHT = 14;
@@ -43,7 +47,7 @@ public class Slider extends WidgetBase {
     static final int ENDS_HEIGHT = 22;
     private static final int ENDS_OFFSET = 6;
     static final float ENDS_SCALE = 0.75f;
-    private static final int MAX_ALTERNATIVE_WIDTH = 90;
+    private static final String NO_VALUE = "\u2013";
     private static final float DIMMED = 0.35f;
 
     private final double min, max, step;
@@ -110,17 +114,15 @@ public class Slider extends WidgetBase {
     }
 
     /**
-     * A text that can stand where the value is, like the name of a special number. The room for the value fits it too,
-     * up to a point.
+     * What the narrator says instead of the value while the slider doesn't apply, like the name of a special number.
      */
     public Slider alternative(Message text){
         this.alternative = Objects.requireNonNull(text);
-        this.valueWidth = -1;
         return this;
     }
 
     /**
-     * Shows the alternative text for the value, with the track dimmed.
+     * Dims the track and shows a dash for the value: the control beside the slider says what applies instead.
      */
     public void showAlternative(boolean show){
         this.showAlternative = show && this.alternative != null;
@@ -191,8 +193,6 @@ public class Slider extends WidgetBase {
         if(this.valueWidth >= 0)
             return this.valueWidth;
         int widest = Math.max(Controls.textWidth(this, this.text.apply(this.min)), Controls.textWidth(this, this.text.apply(this.max)));
-        if(this.alternative != null)
-            widest = Math.max(widest, Math.min(MAX_ALTERNATIVE_WIDTH, Controls.textWidth(this, this.alternative)));
         int width = widest + 6;
         // Without text metrics it's only an estimate, which isn't kept
         if(this.getContext() != null)
@@ -207,7 +207,7 @@ public class Slider extends WidgetBase {
 
     @Override
     public int getMinimumWidth(){
-        return 2 * KNOB_WIDTH + this.valueWidth();
+        return MINIMUM_TRACK_WIDTH + this.valueWidth();
     }
 
     @Override
@@ -349,9 +349,9 @@ public class Slider extends WidgetBase {
         Shapes.round(context, knob, 3, Shapes.withAlpha(Theme.KNOB, strength));
         context.popTransform();
 
-        String value = metrics.translate(this.valueText());
+        String value = this.showAlternative ? NO_VALUE : metrics.translate(this.valueText());
         String shown = metrics.shorten(value, this.valueWidth() - 2);
-        int colour = this.showAlternative ? Theme.TEXT : Shapes.mix(Theme.TEXT_MUTED, Theme.TEXT, 0.4f + 0.6f * hovered);
+        int colour = this.showAlternative ? Theme.TEXT_MUTED : Shapes.mix(Theme.TEXT_MUTED, Theme.TEXT, 0.4f + 0.6f * hovered);
         context.text(shown, bounds.right() - metrics.width(shown), Controls.centerTextY(context, bounds.y(), bounds.height()), colour, false);
         Controls.focusOutline(context, this, bounds);
 
