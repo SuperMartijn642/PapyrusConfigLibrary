@@ -2,7 +2,10 @@ package com.supermartijn642.papyrus.core.screen.preview;
 
 import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.DrawContext;
+import com.supermartijn642.papyrus.api.screen.KeyInput;
+import com.supermartijn642.papyrus.api.screen.Keys;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
+import com.supermartijn642.papyrus.api.screen.Narration;
 import net.minecraft.world.entity.EntityType;
 
 import java.util.Objects;
@@ -44,5 +47,23 @@ public final class EntityPreview extends PreviewWidget {
     @Override
     public boolean mouseReleased(MouseInput input){
         return this.spin.endDrag();
+    }
+
+    @Override
+    public boolean isFocusable(){
+        return this.isVisible();
+    }
+
+    @Override
+    public boolean keyPressed(KeyInput input){
+        if(!this.isFocused() || input.hasControl() || input.hasAlt() || input.hasShift() || !(input.is(Keys.LEFT) || input.is(Keys.RIGHT)))
+            return false;
+        this.spin.turnBy(input.is(Keys.LEFT) ? -Spin.KEY_STEP : Spin.KEY_STEP, 0);
+        return true;
+    }
+
+    @Override
+    public void narrate(Narration narration){
+        narration.usage(Message.translatable("papyrus.widget.usage.turn", "Left and Right turn it"));
     }
 }

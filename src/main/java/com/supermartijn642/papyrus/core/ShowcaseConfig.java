@@ -7,6 +7,9 @@ import com.supermartijn642.papyrus.api.Papyrus;
 import com.supermartijn642.papyrus.api.builder.CategoryBuilder;
 import com.supermartijn642.papyrus.api.builder.ConfigBuilder;
 import com.supermartijn642.papyrus.api.condition.Condition;
+import com.supermartijn642.papyrus.api.screen.ThemeColour;
+import com.supermartijn642.papyrus.api.screen.Widget;
+import com.supermartijn642.papyrus.api.screen.preview.PreviewSound;
 import com.supermartijn642.papyrus.api.screen.preview.Previews;
 import com.supermartijn642.papyrus.api.type.ValueTypes;
 import com.supermartijn642.papyrus.api.value.DoubleRange;
@@ -18,12 +21,17 @@ import com.supermartijn642.papyrus.api.value.Size;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -78,7 +86,16 @@ public final class ShowcaseConfig {
             .comment("Any text up to 32 characters.")
             .maxLength(32)
             .defaultValue("Hello there")
-            .live();
+            .live()
+            .preview(context -> {
+                boolean[] shouting = new boolean[1];
+                Widget greeting = Previews.draw(30, (draw, area) -> draw.centeredText(
+                    Message.literal(shouting[0] ? context.getValue().toUpperCase(Locale.ROOT) : context.getValue()),
+                    area.x() + area.width() / 2, area.y() + (area.height() - draw.getText().lineHeight()) / 2, ThemeColour.TEXT.argb(), false));
+                return Previews.withButtons(
+                    Previews.captioned(greeting, () -> Message.literal(context.areTagsKnown() ? "Tags are known" : "Tags aren't known yet")),
+                    Previews.button(() -> Message.literal(shouting[0] ? "Quieter" : "Shout"), () -> shouting[0] = !shouting[0]));
+            });
         builder.stringValue("code")
             .comment("Text that must be 3 to 6 capital letters.")
             .length(3, 6)
@@ -107,15 +124,25 @@ public final class ShowcaseConfig {
             .defaultValue(Hud.BAR)
             .live();
         // Set after the values it reads exist
-        basics.preview(context -> Previews.chunkGrid(() -> context.get(radius),
-            (x, z) -> context.get(enabled) && context.get(shape).contains(x, z, context.get(radius))));
+        basics.preview(context -> Previews.captioned(
+            Previews.chunkGrid(() -> context.get(radius), (x, z) -> context.get(enabled) && context.get(shape).contains(x, z, context.get(radius))),
+            () -> context.getSelected() == radius ? Message.literal("A radius of " + context.get(radius)) : null
+        ));
         builder.pop();
 
         CategoryBuilder special = builder.push("special").comment("Values with their own editors.").icon(() -> Items.AMETHYST_SHARD);
         builder.colourValue("tint")
             .comment("A colour without transparency.")
             .defaultValue(0xFF3FA9F5)
-            .live();
+            .live()
+            .preview(context -> Previews.draw(48, (draw, area) -> {
+                int size = Math.min(area.height(), (area.width() - 4) / 2);
+                int x = area.x() + (area.width() - size * 2 - 4) / 2;
+                draw.pushClip(area.x(), area.y(), area.width(), area.height());
+                draw.item(Items.DIAMOND, x, area.y(), size);
+                draw.blockTexture(Identifier.withDefaultNamespace("block/water_still"), x + size + 4, area.y(), size, size, context.getValue());
+                draw.popClip();
+            }));
         builder.colourValue("overlay")
             .comment("A colour with transparency.")
             .withAlpha()
@@ -125,7 +152,16 @@ public final class ShowcaseConfig {
             .comment("A duration, given to the mod in ticks.")
             .range(0, 20 * 60 * 10)
             .defaultValue(100)
-            .live();
+            .live()
+            .preview(context -> {
+                // A charge that fills up in the cooldown's time
+                IntSupplier length = () -> (int)Math.max(1000, context.getValue() * 50);
+                return Previews.animated(30, length, () -> length.getAsInt() / 2, (draw, area, time) -> {
+                    int height = 8, y = area.y() + (area.height() - height) / 2;
+                    draw.fill(area.x(), y, area.width(), height, ThemeColour.SEPARATOR.argb());
+                    draw.fill(area.x(), y, (int)(area.width() * Math.min(1, (double)time / length.getAsInt())), height, ThemeColour.GREEN.argb());
+                });
+            });
         builder.intRangeValue("spawnHeight", -64, 320)
             .comment("A range of heights.")
             .defaultValue(new IntRange(0, 64))
@@ -166,7 +202,11 @@ public final class ShowcaseConfig {
         builder.identifierValue("sound")
             .comment("Any id.")
             .defaultValue(Identifier.withDefaultNamespace("block.note_block.bell"))
-            .live();
+            .live()
+            .preview(context -> Previews.sound(
+                PreviewSound.of(Message.literal("Chosen sound"), () -> SoundEvent.createVariableRangeEvent(context.getValue()), SoundSource.BLOCKS),
+                PreviewSound.of(Message.literal("Lever"), SoundEvents.LEVER_CLICK, SoundSource.BLOCKS).pitch(() -> 0.6)
+            ));
         special.preview(context -> Previews.tooltip(() -> List.of(
             Message.literal("Showcase sword"),
             Message.literal(context.get(damage).min() + " to " + context.get(damage).max() + " damage"),

@@ -1,12 +1,16 @@
 package com.supermartijn642.papyrus.fabric.client.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.supermartijn642.papyrus.client.ItemPictureRenderer;
+import com.supermartijn642.papyrus.client.PapyrusScreen;
 import com.supermartijn642.papyrus.core.PapyrusConfig;
 import com.supermartijn642.papyrus.core.screen.PapyrusScreens;
 import com.supermartijn642.papyrus.core.screen.PauseButtonPosition;
+import com.supermartijn642.papyrus.core.screen.ScreenWarmUp;
 import com.supermartijn642.papyrus.fabric.client.PapyrusClient;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.event.Event;
@@ -54,6 +58,7 @@ public final class ScreenHooks {
     public static void register(){
         PapyrusScreens.setPlatform(new FabricScreenPlatform());
         openKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.papyrus.configs", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC));
+        PictureInPictureRendererRegistry.register(context -> new ItemPictureRenderer());
         // After the other mods' listeners: Mod Menu adds or moves its pause-menu button in one, which findAnchor looks for
         ScreenEvents.AFTER_INIT.addPhaseOrdering(Event.DEFAULT_PHASE, PapyrusClient.LATE_PHASE);
         ScreenEvents.AFTER_INIT.register(PapyrusClient.LATE_PHASE, (minecraft, screen, width, height) -> onScreenInit(screen));
@@ -71,6 +76,7 @@ public final class ScreenHooks {
     // Buttons
 
     private static void onScreenInit(Screen screen){
+        ScreenWarmUp.start(PapyrusScreen.class);
         if(screen instanceof PauseScreen pauseScreen){
             if(pauseScreen.showsPauseMenu() && PapyrusConfig.PAUSE_MENU_BUTTON.get() && !hasIntegrationMod())
                 addButton(screen, PapyrusConfig.PAUSE_MENU_BUTTON_POSITION.get(), true);

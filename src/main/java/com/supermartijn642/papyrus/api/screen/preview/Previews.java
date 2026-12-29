@@ -2,12 +2,17 @@ package com.supermartijn642.papyrus.api.screen.preview;
 
 import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.Widget;
+import com.supermartijn642.papyrus.core.screen.preview.AnimatedPreview;
+import com.supermartijn642.papyrus.core.screen.preview.ButtonRowPreview;
+import com.supermartijn642.papyrus.core.screen.preview.CaptionedPreview;
 import com.supermartijn642.papyrus.core.screen.preview.ChunkGridPreview;
 import com.supermartijn642.papyrus.core.screen.preview.ColourPreview;
 import com.supermartijn642.papyrus.core.screen.preview.EntityPreview;
 import com.supermartijn642.papyrus.core.screen.preview.ItemsPreview;
 import com.supermartijn642.papyrus.core.screen.preview.PainterPreview;
+import com.supermartijn642.papyrus.core.screen.preview.PreviewButton;
 import com.supermartijn642.papyrus.core.screen.preview.SlotGridPreview;
+import com.supermartijn642.papyrus.core.screen.preview.SoundPreview;
 import com.supermartijn642.papyrus.core.screen.preview.TooltipPreview;
 import com.supermartijn642.papyrus.core.screen.preview.WireframePreview;
 import net.minecraft.world.entity.EntityType;
@@ -22,6 +27,11 @@ import java.util.function.Supplier;
 /**
  * Ready-made previews. They ask their suppliers again every frame, so give them ones that read the preview's context, such
  * as {@code () -> context.get(RADIUS)}.
+ * <p>
+ * How much room a preview gets depends on the window. Beside the settings it is about 150 wide and at most 104 high. In a
+ * small window it is a wide strip above its section, 80 high, or 54 when the list is very low. Design for about 150 by 90,
+ * draw within the area that is given and leave out what doesn't fit; a custom widget can ask for another height in the
+ * strip than beside the settings by looking at the width its preferred height is asked for.
  */
 public final class Previews {
 
@@ -35,6 +45,63 @@ public final class Previews {
      */
     public static Widget draw(int height, PreviewPainter painter){
         return new PainterPreview(height, painter);
+    }
+
+    /**
+     * An animation with a beginning and an end. A thin line at the bottom shows how far it is, with a button to pause it,
+     * and the player can jump to any moment by clicking or dragging the line or with the keyboard. After a short rest at
+     * the end it starts again. With animations turned off it stands still at {@code stillMoment} until the player plays
+     * it.
+     *
+     * @param height      the height it would like in GUI pixels, the progress line included
+     * @param length      how long the animation takes in milliseconds
+     * @param stillMoment the moment in milliseconds that shows best what the animation is about
+     */
+    public static Widget animated(int height, int length, int stillMoment, TimedPainter painter){
+        return new AnimatedPreview(height, () -> length, () -> stillMoment, painter);
+    }
+
+    /**
+     * An animation whose length follows the values.
+     *
+     * @see #animated(int, int, int, TimedPainter)
+     */
+    public static Widget animated(int height, IntSupplier length, IntSupplier stillMoment, TimedPainter painter){
+        return new AnimatedPreview(height, length, stillMoment, painter);
+    }
+
+    /**
+     * A button for each sound, with a line that shows how far it has played. A sound only plays when its button is
+     * pressed, starts over when pressed again and stops when the screen closes.
+     */
+    public static Widget sound(PreviewSound... sounds){
+        return new SoundPreview(List.of(sounds));
+    }
+
+    /**
+     * The preview with a line of text below it, which is wrapped when it doesn't fit and which the narrator reads for
+     * the setting.
+     *
+     * @param caption asked again every frame, so it can follow the values; null for no text right now
+     */
+    public static Widget captioned(Widget preview, Supplier<Message> caption){
+        return new CaptionedPreview(preview, caption);
+    }
+
+    /**
+     * A small button for in or under a preview, see {@link #withButtons(Widget, Widget...)}.
+     *
+     * @param label asked again every frame, so it can follow the values
+     */
+    public static Widget button(Supplier<Message> label, Runnable action){
+        return new PreviewButton(label, action);
+    }
+
+    /**
+     * The preview with a row of buttons below it.
+     */
+    public static Widget withButtons(Widget preview, Widget... buttons){
+        return new ButtonRowPreview(preview, List.of(buttons));
     }
 
     /**
