@@ -139,9 +139,17 @@ public final class IntRangeWithDefaultType implements ValueType<IntRangeWithDefa
         return this.create(Elements.parseInt(matcher.group(1)), Elements.parseInt(matcher.group(2)), Elements.parseInt(matcher.group(3)));
     }
 
+    private boolean contains(int value){
+        return value >= this.lowest && value <= this.highest;
+    }
+
     @Override
     public String getHint(){
-        String format = "Format: {min = 3, max = 11, default = 8}, the default from the minimum to the maximum";
+        // The example has to be one the setting accepts
+        boolean usual = this.contains(3) && this.contains(8) && this.contains(11);
+        int min = usual ? 3 : this.lowest, max = usual ? 11 : this.highest;
+        int example = usual ? 8 : (int)(((long)min + max) / 2);
+        String format = "Format: {min = " + min + ", max = " + max + ", default = " + example + "}, the default from the minimum to the maximum";
         if(this.lowest == Integer.MIN_VALUE && this.highest == Integer.MAX_VALUE)
             return format;
         return format + ", both ends between " + this.lowest + " and " + this.highest;
