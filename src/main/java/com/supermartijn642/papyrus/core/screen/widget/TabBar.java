@@ -44,6 +44,7 @@ public class TabBar<T> extends WidgetBase {
     private final Function<T,Message> names;
     private final Consumer<T> onSelect;
     private final Map<T,Message> badges = new HashMap<>();
+    private final Map<T,Integer> counts = new HashMap<>();
     private final Interaction interaction = new Interaction();
     private final AnimatedValue pillX = new AnimatedValue(0, Theme.SLIDE_MILLIS, false);
     private final AnimatedValue pillWidth = new AnimatedValue(0, Theme.SLIDE_MILLIS, false);
@@ -86,11 +87,25 @@ public class TabBar<T> extends WidgetBase {
             this.badges.put(tab, badge);
     }
 
+    /**
+     * Shows a quiet number of entries behind the tab's name, or nothing with null. The numbers only show when every
+     * tab's name keeps its full size next to its number.
+     */
+    public void setCount(T tab, Integer count){
+        if(count == null)
+            this.counts.remove(tab);
+        else
+            this.counts.put(tab, count);
+    }
+
     @Override
     public int getPreferredWidth(){
         int widest = 0;
         for(T tab : this.tabs){
             int width = Controls.textWidth(this, this.names.apply(tab));
+            Integer count = this.counts.get(tab);
+            if(count != null)
+                width += BADGE_GAP + Controls.textWidth(this, Message.literal(count.toString()));
             Message badge = this.badges.get(tab);
             if(badge != null)
                 width += BADGE_GAP + Controls.textWidth(this, badge);
@@ -135,15 +150,34 @@ public class TabBar<T> extends WidgetBase {
     }
 
     /**
+     * The width the tab's count takes behind its name, 0 without one.
+     */
+    private int countWidth(int index){
+        Integer count = this.counts.get(this.tabs.get(index));
+        return count == null ? 0 : BADGE_GAP + Controls.textWidth(this, Message.literal(count.toString()));
+    }
+
+    /**
+     * Whether the counts fit: every name and its count next to each other at full size.
+     */
+    private boolean showsCounts(){
+        int total = 0;
+        for(int i = 0; i < this.tabs.size(); i++)
+            total += this.nameWidth(i) + this.countWidth(i);
+        return total <= this.innerWidth();
+    }
+
+    /**
      * The left edges of the tabs relative to the bounds, and the right edge of the last one.
      */
     private int[] edges(){
         int count = this.tabs.size(), inner = this.innerWidth();
         float scale = this.textScale();
+        boolean counts = this.showsCounts();
         float[] widths = new float[count];
         float total = 0, widest = 0;
         for(int i = 0; i < count; i++){
-            widths[i] = (this.nameWidth(i) - NAME_MARGIN) * scale + NAME_MARGIN;
+            widths[i] = (this.nameWidth(i) - NAME_MARGIN) * scale + NAME_MARGIN + (counts ? this.countWidth(i) : 0);
             total += widths[i];
             widest = Math.max(widest, widths[i]);
         }
@@ -262,7 +296,9 @@ public class TabBar<T> extends WidgetBase {
         Message badge = this.badges.get(tab);
         String badgeText = badge == null ? null : metrics.translate(badge);
         int badgeWidth = badgeText == null ? 0 : BADGE_GAP + metrics.width(badgeText);
-        int nameWidth = Math.round(metrics.width(name) * scale);
+        Integer count = this.showsCounts() ? this.counts.get(tab) : null;
+        int countWidth = count == null ? 0 : BADGE_GAP + metrics.width(count.toString());
+        int nameWidth = Math.round(metrics.width(name) * scale) + countWidth;
         boolean dot = badgeText != null && (scale < 1 || nameWidth + badgeWidth > area.width());
         if(dot)
             badgeWidth = BADGE_GAP + DOT_SIZE;
@@ -272,7 +308,7 @@ public class TabBar<T> extends WidgetBase {
             badgeWidth = 0;
         String shown = metrics.shorten(name, (int)Math.ceil(area.width() / scale));
         int shownWidth = Math.round(metrics.width(shown) * scale);
-        int textX = area.x() + Math.max(0, (area.width() - shownWidth - badgeWidth) / 2);
+        int textX = area.x() + Math.max(0, (area.width() - shownWidth - countWidth - badgeWidth) / 2);
         int textY = Controls.centerTextY(context, area.y(), area.height());
         if(scale < 1){
             context.pushTransform();
@@ -282,9 +318,11 @@ public class TabBar<T> extends WidgetBase {
             context.popTransform();
         }else
             context.text(shown, textX, textY, colour, false);
+        if(count != null)
+            context.text(count.toString(), textX + shownWidth + BADGE_GAP, textY, Theme.TEXT_DISABLED, false);
         if(badgeText == null)
             return;
-        int badgeX = textX + shownWidth + BADGE_GAP;
+        int badgeX = textX + shownWidth + countWidth + BADGE_GAP;
         if(corner)
             Shapes.round(context, area.right() - DOT_SIZE, area.y() + PILL_INSET, DOT_SIZE, DOT_SIZE, 1, Theme.TEXT_CHANGED);
         else if(dot)
@@ -299,6 +337,11 @@ public class TabBar<T> extends WidgetBase {
         if(tab == null)
             return;
         Message name = this.names.apply(tab);
+        Integer count = this.counts.get(tab);
+        if(count != null)
+            name = count == 1
+                ? Message.translatable("papyrus.widget.tab_count_one", "%s, 1 setting", name)
+                : Message.translatable("papyrus.widget.tab_count", "%s, %s settings", name, count);
         Message badge = this.badges.get(tab);
         narration.title(badge == null ? name : WidgetText.value(name, badge));
         narration.position(WidgetText.tabPosition(this.selected + 1, this.tabs.size()));
