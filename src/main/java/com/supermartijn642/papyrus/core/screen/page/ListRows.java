@@ -25,6 +25,8 @@ import com.supermartijn642.papyrus.core.screen.widget.Interaction;
 import com.supermartijn642.papyrus.core.screen.widget.Label;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
+import com.supermartijn642.papyrus.core.screen.widget.TooltipAnchor;
+import com.supermartijn642.papyrus.core.screen.widget.WidgetText;
 
 import net.minecraft.resources.ResourceLocation;
 
@@ -65,7 +67,12 @@ final class ListRows {
      * A section's header: an arrow, the name, the changed and invalid counts and a button that resets the section, which
      * shows while the header is hovered or focused. Click, Enter or Space opens and closes it.
      */
-    static final class SectionHeader extends ContainerWidget {
+    static final class SectionHeader extends ContainerWidget implements TooltipAnchor {
+
+        @Override
+        public Rect getTooltipAnchor(double x, double y){
+            return this.getBounds();
+        }
 
         private final ConfigScreenPage page;
         private final SectionNode section;
@@ -385,7 +392,12 @@ final class ListRows {
     /**
      * The header of a collapsible group:"Not available" in a section, or "Set on the server" at the end of the tab.
      */
-    static final class GroupHeader extends WidgetBase implements CardRow {
+    static final class GroupHeader extends WidgetBase implements CardRow, TooltipAnchor {
+
+        @Override
+        public Rect getTooltipAnchor(double x, double y){
+            return this.getBounds();
+        }
 
         private final Message name;
         private final Message description;
@@ -492,7 +504,12 @@ final class ListRows {
     /**
      * A value the remote server doesn't send: its name and "Set on the server", without a value.
      */
-    static final class ServerOnlyValue extends WidgetBase implements CardRow {
+    static final class ServerOnlyValue extends WidgetBase implements CardRow, TooltipAnchor {
+
+        @Override
+        public Rect getTooltipAnchor(double x, double y){
+            return this.getBounds();
+        }
 
         private final ValueEdit<?> edit;
         private final Card card = new Card();
@@ -566,7 +583,12 @@ final class ListRows {
     /**
      * A line above a tab's rows about where its values are saved.
      */
-    static final class TabNote extends WidgetBase {
+    static final class TabNote extends WidgetBase implements TooltipAnchor {
+
+        @Override
+        public Rect getTooltipAnchor(double x, double y){
+            return this.getBounds();
+        }
 
         private static final int HEIGHT = 16, SPACE_BELOW = 3, ICON_SIZE = 8;
 
@@ -616,6 +638,126 @@ final class ListRows {
         row.add(new Label(PageDialogs.text("advanced_hint", "%s more in advanced", count)).colour(Theme.TEXT_MUTED));
         row.add(new Button(PageDialogs.text("show_advanced", "Show advanced"), showAdvanced));
         return row;
+    }
+
+    /**
+     * What the line about another tab says: how many settings the tab has and the names of its categories.
+     */
+    record OtherTabLine<T>(T tab, int settings, List<Message> categories) {
+
+        Message text(Message tabName){
+            Message count = this.settings == 1
+                ? PageDialogs.text("other_tab_one", "1 more option under %s", tabName)
+                : PageDialogs.text("other_tab", "%s more options under %s", this.settings, tabName);
+            if(this.categories.isEmpty())
+                return count;
+            Message names = this.categories.get(0);
+            for(Message category : this.categories.subList(1, this.categories.size()))
+                names = PageDialogs.text("other_tab.list", "%s, %s", names, category);
+            return PageDialogs.text("other_tab.categories", "%s: %s", count, names);
+        }
+    }
+
+    /**
+     * The line at the end of a tab's list that names what another tab has and opens it. Click, Enter or Space.
+     */
+    static final class OtherTab extends WidgetBase implements TooltipAnchor {
+
+        private static final int HEIGHT = 18, SPACE_ABOVE = 6;
+
+        private final Runnable open;
+        private final AnimatedValue hover = new AnimatedValue(0, Theme.HOVER_MILLIS, true);
+        private Message text;
+        private boolean shortened;
+
+        OtherTab(Runnable open){
+            this.open = open;
+        }
+
+        void setText(Message text){
+            this.text = text;
+        }
+
+        private Rect area(){
+            Rect bounds = this.getBounds();
+            return new Rect(bounds.x(), bounds.y() + SPACE_ABOVE, bounds.width(), HEIGHT);
+        }
+
+        @Override
+        public boolean isFocusable(){
+            return true;
+        }
+
+        @Override
+        public int getPreferredWidth(){
+            return 200;
+        }
+
+        @Override
+        public int getPreferredHeight(int width){
+            return SPACE_ABOVE + HEIGHT;
+        }
+
+        @Override
+        public void render(DrawContext context, int mouseX, int mouseY){
+            Rect area = this.area();
+            TextMetrics metrics = context.getText();
+            AnimationClock clock = context.getClock();
+            this.hover.set(area.contains(mouseX, mouseY) && this.isHovered(mouseX, mouseY) ? 1 : 0, clock);
+            float hover = this.hover.get(clock);
+
+            // An outline without a fill, so it reads as something to press and stays quieter than the settings' cards
+            Shapes.round(context, area, Theme.RADIUS, Shapes.withAlpha(Theme.CARD, hover));
+            Shapes.ring(context, area, Theme.RADIUS, Shapes.withAlpha(Theme.TEXT_MUTED, 0.25f + 0.25f * hover));
+            if(this.isFocused() && this.getContext() != null && this.getContext().isKeyboardFocus())
+                Shapes.ring(context, area, Theme.RADIUS, Theme.FOCUS_OUTLINE);
+
+            int x = area.x() + ValueRow.INSET;
+            int chevronX = area.right() - ValueRow.INSET - CHEVRON_SIZE;
+            String label = metrics.translate(this.text);
+            String shown = metrics.shorten(label, Math.max(0, chevronX - Theme.GAP - x));
+            this.shortened = !shown.equals(label);
+            int textY = area.y() + (area.height() - metrics.lineHeight() + 1) / 2;
+            context.text(shown, x, textY, Shapes.mix(Theme.TEXT_MUTED, Theme.TEXT, hover), false);
+            Icons.draw(context, Theme.ICON_CHEVRON_RIGHT, chevronX, area.y() + (area.height() - CHEVRON_SIZE) / 2, CHEVRON_SIZE,
+                Theme.tint(Theme.CYAN));
+        }
+
+        @Override
+        public List<Message> getTooltip(){
+            return this.shortened ? List.of(this.text) : List.of();
+        }
+
+        @Override
+        public Rect getTooltipAnchor(double x, double y){
+            return this.area();
+        }
+
+        @Override
+        public boolean mouseClicked(MouseInput input, boolean doubleClick){
+            if(!input.isLeft() || !this.isHovered(input.x(), input.y()) || !this.area().contains(input.x(), input.y()))
+                return false;
+            if(this.getContext() != null)
+                this.getContext().playClickSound();
+            this.open.run();
+            return true;
+        }
+
+        @Override
+        public boolean keyPressed(KeyInput input){
+            if(!input.isActivate() || !this.isFocused())
+                return false;
+            if(this.getContext() != null)
+                this.getContext().playClickSound();
+            this.open.run();
+            return true;
+        }
+
+        @Override
+        public void narrate(Narration narration){
+            narration.title(this.text);
+            narration.usage(WidgetText.USAGE_BUTTON);
+        }
     }
 
     /**
