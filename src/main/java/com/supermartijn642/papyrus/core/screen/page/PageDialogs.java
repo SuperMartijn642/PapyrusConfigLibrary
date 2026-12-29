@@ -51,6 +51,9 @@ final class PageDialogs {
         }
         Dialog dialog = new Dialog(title, body, buttons, defaultButton, onCancel == null ? () -> {} : onCancel);
         holder[0] = dialog;
+        // The details scroll by themselves, line by line
+        if(body instanceof DetailsPane)
+            dialog.shrinkBody();
         context.openLayer(dialog);
         return dialog;
     }
