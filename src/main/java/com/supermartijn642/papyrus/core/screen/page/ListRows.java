@@ -261,7 +261,7 @@ final class ListRows {
         public List<Message> getTooltip(){
             Message description = this.section.getDescription();
             // The panel already tells about the section at the top of the list
-            boolean told = this.page.hasDetailsPane() && this.page.getSelected() == null && this.page.getSectionInView() == this.section;
+            boolean told = this.page.hasDetailsPane() && this.page.getSelected() == null && this.page.getPanelSection() == this.section;
             return description == null || told || this.mouseY < this.strip().y() ? List.of() : List.of(description);
         }
 
