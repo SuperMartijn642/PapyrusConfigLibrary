@@ -5,6 +5,7 @@ import com.supermartijn642.papyrus.api.value.DoubleRange;
 import com.supermartijn642.papyrus.api.value.DurationUnit;
 import com.supermartijn642.papyrus.api.value.Filter;
 import com.supermartijn642.papyrus.api.value.IntRange;
+import com.supermartijn642.papyrus.api.value.IntRangeWithDefault;
 import com.supermartijn642.papyrus.api.value.Size;
 import com.supermartijn642.papyrus.core.types.BooleanType;
 import com.supermartijn642.papyrus.core.types.ColourType;
@@ -16,6 +17,7 @@ import com.supermartijn642.papyrus.core.types.FilterType;
 import com.supermartijn642.papyrus.core.types.FloatType;
 import com.supermartijn642.papyrus.core.types.IdentifierType;
 import com.supermartijn642.papyrus.core.types.IntRangeType;
+import com.supermartijn642.papyrus.core.types.IntRangeWithDefaultType;
 import com.supermartijn642.papyrus.core.types.IntType;
 import com.supermartijn642.papyrus.core.types.ListType;
 import com.supermartijn642.papyrus.core.types.LongType;
@@ -118,6 +120,13 @@ public final class ValueTypes {
 
     public static ValueType<IntRange> intRangeType(int lowest, int highest){
         return new IntRangeType(lowest, highest);
+    }
+
+    /**
+     * A range with a default inside it, the ends between {@code lowest} and {@code highest}.
+     */
+    public static ValueType<IntRangeWithDefault> intRangeWithDefaultType(int lowest, int highest){
+        return new IntRangeWithDefaultType(lowest, highest);
     }
 
     public static ValueType<DoubleRange> doubleRangeType(double lowest, double highest){

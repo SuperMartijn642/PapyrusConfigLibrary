@@ -215,6 +215,11 @@ public abstract class AbstractConfigBuilder implements ConfigBuilder {
     }
 
     @Override
+    public IntRangeWithDefaultBuilder intRangeWithDefaultValue(String key, int lowest, int highest){
+        return this.add(new IntRangeWithDefaultImpl(this.modid, key, this.current(), this.getValueSide(), this.getDefaultTiming(), lowest, highest));
+    }
+
+    @Override
     public BasicValueBuilder<DoubleRange> doubleRangeValue(String key, double lowest, double highest){
         return this.basic(key, () -> ValueTypes.doubleRangeType(lowest, highest));
     }

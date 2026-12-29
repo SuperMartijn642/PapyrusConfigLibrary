@@ -37,6 +37,13 @@ public final class ListType<E> implements ValueType<List<E>> {
         this.noDuplicates = noDuplicates;
     }
 
+    /**
+     * The same list with another type for the entries, which has to read and write the same values.
+     */
+    public ListType<E> withElementType(ValueType<E> elementType){
+        return new ListType<>(elementType, this.minSize, this.maxSize, this.noDuplicates);
+    }
+
     @Override
     public String getId(){
         return "papyrus:list";

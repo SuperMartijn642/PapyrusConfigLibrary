@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * A widget that knows what the widgets inside it belong to, such as a table with the row and column of its cells. The
- * screen asks it to complete their tooltips and narration.
+ * screen asks it to complete their tooltips.
  */
 public interface ChildDescriber {
 
@@ -17,9 +17,4 @@ public interface ChildDescriber {
      * @param lines the widget's own tooltip
      */
     List<Message> describeTooltip(Widget child, List<Message> lines);
-
-    /**
-     * What the narrator says before a widget inside this one, or null.
-     */
-    Message describeNarration(Widget child);
 }

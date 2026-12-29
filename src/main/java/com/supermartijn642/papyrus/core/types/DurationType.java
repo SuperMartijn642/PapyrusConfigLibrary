@@ -45,6 +45,17 @@ public final class DurationType implements ValueType<Long> {
         return "papyrus:duration";
     }
 
+    public DurationUnit getUnit(){
+        return this.unit;
+    }
+
+    /**
+     * Whether a text is a number without a unit, which is read in the type's unit.
+     */
+    public static boolean isPlainNumber(String text){
+        return PLAIN.matcher(text.trim()).matches();
+    }
+
     /**
      * Formats a number of units as text, such as {@code "1h 30m"}. Negative values are written as plain numbers.
      */
@@ -131,7 +142,7 @@ public final class DurationType implements ValueType<Long> {
     @Override
     public Long parseText(String text) throws InvalidValueException{
         String trimmed = text.trim();
-        if(PLAIN.matcher(trimmed).matches())
+        if(isPlainNumber(trimmed))
             return Math.round(Double.parseDouble(trimmed));
         double milliseconds = 0;
         Matcher matcher = TOKEN.matcher(trimmed);

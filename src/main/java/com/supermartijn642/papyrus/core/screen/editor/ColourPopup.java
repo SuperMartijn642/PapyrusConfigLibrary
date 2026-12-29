@@ -15,6 +15,9 @@ import com.supermartijn642.papyrus.api.screen.ScreenContext;
 import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.api.screen.WidgetBase;
 import com.supermartijn642.papyrus.api.screen.editor.EditorContext;
+import com.supermartijn642.papyrus.core.PapyrusCore;
+import com.supermartijn642.papyrus.core.screen.PapyrusScreens;
+import com.supermartijn642.papyrus.core.screen.ScreenPlatform;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Slider;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
@@ -45,6 +48,10 @@ final class ColourPopup extends ContainerWidget {
     private final Widget anchor;
     private final Runnable close;
     private final Palette palette;
+    /**
+     * The game's text colours, or null where the game isn't there to ask.
+     */
+    private final Palette textColours;
     private final HueBar hueBar;
     private final List<Slider> sliders = new ArrayList<>();
     private final int[] shifts;
@@ -66,8 +73,12 @@ final class ColourPopup extends ContainerWidget {
         this.alpha = alpha;
         this.anchor = anchor;
         this.close = close;
-        this.palette = this.add(new Palette(this::colour, rgb -> pick.accept(this.colour() & 0xFF000000 | rgb)));
-        this.hueBar = this.add(new HueBar(this::colour, rgb -> pick.accept(this.colour() & 0xFF000000 | rgb)));
+        IntConsumer pickColour = rgb -> pick.accept(this.colour() & 0xFF000000 | rgb);
+        this.palette = this.add(Palette.swatches(this::colour, pickColour));
+        ScreenPlatform platform = PapyrusScreens.getPlatform();
+        List<ScreenPlatform.TextColour> colours = platform == null ? List.of() : platform.getTextColours();
+        this.textColours = colours.isEmpty() ? null : this.add(Palette.textColours(this::colour, pickColour, colours));
+        this.hueBar = this.add(new HueBar(this::colour, pickColour));
         this.shifts = alpha ? new int[]{24, 16, 8, 0} : new int[]{16, 8, 0};
         for(int shift : this.shifts)
             this.sliders.add(this.add(this.channel(shift, pick)));
@@ -105,7 +116,8 @@ final class ColourPopup extends ContainerWidget {
         if(this.hex == null || screen.width() <= 0)
             return;
         int sliderCount = this.sliders.size();
-        int height = PADDING * 2 + Palette.HEIGHT + GAP + HueBar.HEIGHT + GAP
+        int textColoursHeight = this.textColours == null ? 0 : this.textColours.getPreferredHeight(WIDTH - 2 * PADDING) + GAP;
+        int height = PADDING * 2 + this.palette.getPreferredHeight(WIDTH - 2 * PADDING) + GAP + textColoursHeight + HueBar.HEIGHT + GAP
             + sliderCount * Theme.BUTTON_HEIGHT + (sliderCount - 1) * SLIDER_GAP + GAP + Theme.BUTTON_HEIGHT;
         this.anchorBounds = this.anchor.getBounds();
         int x = Math.max(screen.x() + SCREEN_MARGIN, Math.min(screen.right() - WIDTH - SCREEN_MARGIN, this.anchorBounds.right() - WIDTH));
@@ -124,8 +136,13 @@ final class ColourPopup extends ContainerWidget {
 
         int left = x + PADDING, width = WIDTH - 2 * PADDING;
         int top = y + PADDING;
-        this.palette.setBounds(new Rect(left, top, width, Palette.HEIGHT));
-        top += Palette.HEIGHT + GAP;
+        for(Palette group : new Palette[]{this.palette, this.textColours}){
+            if(group == null)
+                continue;
+            int groupHeight = group.getPreferredHeight(width);
+            group.setBounds(new Rect(left, top, width, groupHeight));
+            top += groupHeight + GAP;
+        }
         this.hueBar.setBounds(new Rect(left, top, width, HueBar.HEIGHT));
         top += HueBar.HEIGHT + GAP;
         for(Slider slider : this.sliders){
@@ -237,42 +254,83 @@ final class ColourPopup extends ContainerWidget {
     }
 
     /**
-     * Two rows of swatches. It's one focus stop: the arrow keys move between swatches and Enter applies one.
+     * Two rows of swatches, with an optional small heading above them. It's one focus stop: the arrow keys move between
+     * swatches and Enter applies one.
      */
     private static final class Palette extends WidgetBase {
 
         private static final int[] COLOURS = {0xE5554F, 0xFFB454, 0xF6E05E, 0x63B96B, 0x45C4A0, 0x5AA9E6,
             0x6B7CFF, 0xC98BDB, 0xFF8AC2, 0xFFFFFF, 0x8D99AE, 0x2B2F38};
-        private static final int COLUMNS = 6;
-        private static final int SIZE = 16;
-        private static final int ROW_PITCH = 18;
-        private static final int HEIGHT = ROW_PITCH + SIZE;
+        private static final int ROWS = 2;
+        private static final int HEADING_HEIGHT = 9;
+        private static final float HEADING_SCALE = 0.75f;
+        /**
+         * Swatches darker than this get an edge, so they don't get lost on the popup.
+         */
+        private static final int DARK = 90;
 
         private final IntSupplier colour;
         private final IntConsumer pick;
-        private final AnimatedValue[] hover = new AnimatedValue[COLOURS.length];
-        private final AnimatedValue[] selected = new AnimatedValue[COLOURS.length];
+        private final int[] colours;
+        /**
+         * A name per swatch, or null for swatches that only have their code.
+         */
+        private final Message[] names;
+        private final Message heading;
+        private final int columns, size, rowPitch;
+        private final AnimatedValue[] hover;
+        private final AnimatedValue[] selected;
         private int cursor;
         private boolean drawn;
 
-        private Palette(IntSupplier colour, IntConsumer pick){
+        private Palette(IntSupplier colour, IntConsumer pick, int[] colours, Message[] names, Message heading, int size, int rowPitch){
             this.colour = colour;
             this.pick = pick;
-            for(int i = 0; i < COLOURS.length; i++){
+            this.colours = colours;
+            this.names = names;
+            this.heading = heading;
+            this.columns = (colours.length + ROWS - 1) / ROWS;
+            this.size = size;
+            this.rowPitch = rowPitch;
+            this.hover = new AnimatedValue[colours.length];
+            this.selected = new AnimatedValue[colours.length];
+            for(int i = 0; i < colours.length; i++){
                 this.hover[i] = new AnimatedValue(0, Theme.HOVER_MILLIS, false);
                 this.selected[i] = new AnimatedValue(0, Theme.HOVER_MILLIS, true);
             }
         }
 
+        static Palette swatches(IntSupplier colour, IntConsumer pick){
+            return new Palette(colour, pick, COLOURS, null, null, 16, 18);
+        }
+
+        static Palette textColours(IntSupplier colour, IntConsumer pick, List<ScreenPlatform.TextColour> textColours){
+            int[] colours = new int[textColours.size()];
+            Message[] names = new Message[colours.length];
+            for(int i = 0; i < colours.length; i++){
+                ScreenPlatform.TextColour textColour = textColours.get(i);
+                colours[i] = textColour.rgb() & 0xFFFFFF;
+                names[i] = Message.translatable("papyrus.editor.colour.text." + textColour.name(),
+                    PapyrusCore.displayName(textColour.name()));
+            }
+            return new Palette(colour, pick, colours, names,
+                Message.translatable("papyrus.editor.colour.text_colours", "Text colors"), 12, 15);
+        }
+
         private Rect swatch(int index){
             Rect bounds = this.getBounds();
-            int x = bounds.x() + Math.round((index % COLUMNS) * (bounds.width() - SIZE) / (float)(COLUMNS - 1));
-            return new Rect(x, bounds.y() + index / COLUMNS * ROW_PITCH, SIZE, SIZE);
+            int x = bounds.x() + Math.round((index % this.columns) * (bounds.width() - this.size) / (float)Math.max(1, this.columns - 1));
+            int y = bounds.y() + (this.heading == null ? 0 : HEADING_HEIGHT) + index / this.columns * this.rowPitch;
+            return new Rect(x, y, this.size, this.size);
         }
 
         private void apply(int index){
             this.cursor = index;
-            this.pick.accept(COLOURS[index]);
+            this.pick.accept(this.colours[index]);
+        }
+
+        private Message code(int index){
+            return Message.literal(String.format("#%06X", this.colours[index]));
         }
 
         @Override
@@ -282,19 +340,19 @@ final class ColourPopup extends ContainerWidget {
 
         @Override
         public int getPreferredWidth(){
-            return COLUMNS * SIZE;
+            return this.columns * this.size;
         }
 
         @Override
         public int getPreferredHeight(int width){
-            return HEIGHT;
+            return (this.heading == null ? 0 : HEADING_HEIGHT) + (ROWS - 1) * this.rowPitch + this.size;
         }
 
         @Override
         public boolean mouseClicked(MouseInput input, boolean doubleClick){
             if(!input.isLeft())
                 return false;
-            for(int i = 0; i < COLOURS.length; i++){
+            for(int i = 0; i < this.colours.length; i++){
                 if(!this.swatch(i).contains(input.x(), input.y()))
                     continue;
                 ScreenContext context = this.getContext();
@@ -317,10 +375,10 @@ final class ColourPopup extends ContainerWidget {
                 return true;
             }
             int move = input.is(Keys.LEFT) ? -1 : input.is(Keys.RIGHT) ? 1
-                : input.is(Keys.UP) ? -COLUMNS : input.is(Keys.DOWN) ? COLUMNS : 0;
+                : input.is(Keys.UP) ? -this.columns : input.is(Keys.DOWN) ? this.columns : 0;
             if(move == 0)
                 return false;
-            this.cursor = Math.floorMod(this.cursor + move, COLOURS.length);
+            this.cursor = Math.floorMod(this.cursor + move, this.colours.length);
             ScreenContext context = this.getContext();
             if(context != null)
                 context.narrate(this);
@@ -333,29 +391,50 @@ final class ColourPopup extends ContainerWidget {
             ScreenContext screen = this.getContext();
             boolean keyboard = this.isFocused() && screen != null && screen.isKeyboardFocus();
             int current = this.colour.getAsInt() & 0xFFFFFF;
-            for(int i = 0; i < COLOURS.length; i++){
+            if(this.heading != null){
+                context.pushTransform();
+                context.translate(this.getBounds().x(), this.getBounds().y());
+                context.scale(HEADING_SCALE, HEADING_SCALE);
+                context.text(this.heading, 0, 0, Theme.TEXT_MUTED, false);
+                context.popTransform();
+            }
+            int named = -1;
+            for(int i = 0; i < this.colours.length; i++){
                 Rect area = this.swatch(i);
-                boolean highlighted = area.contains(mouseX, mouseY) || keyboard && i == this.cursor;
-                float chosen = current == COLOURS[i] ? 1 : 0;
+                boolean hovered = area.contains(mouseX, mouseY);
+                boolean highlighted = hovered || keyboard && i == this.cursor;
+                if(this.names != null && (hovered || highlighted && named < 0))
+                    named = i;
+                float chosen = current == this.colours[i] ? 1 : 0;
                 if(!this.drawn)
                     this.selected[i].jump(chosen);
                 this.hover[i].set(highlighted ? 1 : 0, clock);
                 this.selected[i].set(chosen, clock);
                 int grow = Math.round(this.hover[i].get(clock));
-                Shapes.round(context, area.x() - grow, area.y() - grow, SIZE + 2 * grow, SIZE + 2 * grow, 3, 0xFF000000 | COLOURS[i]);
+                Rect swatch = new Rect(area.x() - grow, area.y() - grow, this.size + 2 * grow, this.size + 2 * grow);
+                Shapes.round(context, swatch, 3, 0xFF000000 | this.colours[i]);
+                if(isDark(this.colours[i]))
+                    Shapes.ring(context, swatch, 3, Shapes.withAlpha(Theme.TEXT, 0.3f));
                 float ring = this.selected[i].get(clock);
                 if(ring > 0)
-                    Shapes.ring(context, area.x() - 2, area.y() - 2, SIZE + 4, SIZE + 4, 3, Shapes.withAlpha(Theme.TEXT, ring));
+                    Shapes.ring(context, area.x() - 2, area.y() - 2, this.size + 4, this.size + 4, 3, Shapes.withAlpha(Theme.TEXT, ring));
                 if(keyboard && i == this.cursor)
-                    Shapes.ring(context, area.x() - 1, area.y() - 1, SIZE + 2, SIZE + 2, 3, Theme.FOCUS_OUTLINE);
+                    Shapes.ring(context, area.x() - 1, area.y() - 1, this.size + 2, this.size + 2, 3, Theme.FOCUS_OUTLINE);
             }
+            if(named >= 0)
+                context.tooltip(List.of(Message.translatable("papyrus.editor.colour.text_tooltip", "%s, %s", this.names[named],
+                    this.code(named))), this.swatch(named));
             this.drawn = true;
+        }
+
+        private static boolean isDark(int colour){
+            return 0.299f * ((colour >> 16) & 0xFF) + 0.587f * ((colour >> 8) & 0xFF) + 0.114f * (colour & 0xFF) < DARK;
         }
 
         @Override
         public void narrate(Narration narration){
-            String hex = String.format("#%06X", COLOURS[this.cursor]);
-            narration.title(Message.translatable("papyrus.editor.colour.swatch", "Swatch %s", hex));
+            narration.title(this.names != null ? this.names[this.cursor]
+                : Message.translatable("papyrus.editor.colour.swatch", "Swatch %s", this.code(this.cursor)));
             narration.usage(Message.translatable("papyrus.editor.colour.usage.swatches",
                 "Use the arrow keys to choose a swatch and Enter to apply it"));
         }
