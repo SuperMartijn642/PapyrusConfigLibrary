@@ -5,6 +5,8 @@ import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.core.config.ConfigImpl;
 import com.supermartijn642.papyrus.core.config.ConfigManager;
 import com.supermartijn642.papyrus.core.remote.RemoteEditing;
+import com.supermartijn642.papyrus.core.screen.ScreenPlatform;
+import com.supermartijn642.papyrus.core.screen.editor.ValueTexts;
 import com.supermartijn642.papyrus.core.screen.model.Editability;
 import com.supermartijn642.papyrus.core.screen.model.ValueEdit;
 
@@ -23,7 +25,7 @@ final class RowText {
     }
 
     /**
-     * The edited value, or the default, as the type writes it; shortened when long.
+     * The edited value, or the default, as the screen says it; shortened when long.
      */
     static String valueText(ValueEdit<?> edit, boolean defaultValue){
         return valueText(edit, defaultValue, MAX_VALUE_LENGTH);
@@ -39,10 +41,15 @@ final class RowText {
 
     private static <T> String typedText(ValueEdit<T> edit, T value){
         try{
-            return edit.getType().toText(value);
+            return translate(edit, ValueTexts.shown(edit.getType(), value));
         }catch(RuntimeException e){
             return String.valueOf(value);
         }
+    }
+
+    private static String translate(ValueEdit<?> edit, Message message){
+        ScreenPlatform platform = edit.getSession().getPlatform();
+        return platform == null ? message.getText() : platform.getText().translate(message);
     }
 
     /**
@@ -89,7 +96,7 @@ final class RowText {
     static <T> String remoteText(ValueEdit<T> edit, byte[] value, int maxLength){
         String text;
         try{
-            text = edit.getType().toText(RemoteEditing.decode(edit.getConfigValue(), value));
+            text = translate(edit, ValueTexts.shown(edit.getType(), RemoteEditing.decode(edit.getConfigValue(), value)));
         }catch(RuntimeException e){
             // Another version of the mod can have values this one doesn't know
             text = "?";

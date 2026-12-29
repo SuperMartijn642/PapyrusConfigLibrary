@@ -29,12 +29,22 @@ abstract class PreviewWidget extends WidgetBase {
      * @return the area above it
      */
     static Rect caption(DrawContext context, Rect area, Message message){
-        int height = context.getText().lineHeight() + 1;
-        // Too low for both: the picture matters more
-        if(area.height() < height * 4)
+        if(!hasCaption(context, area))
             return area;
+        int height = captionHeight(context);
         context.centeredText(message, area.x() + area.width() / 2, area.bottom() - height + 2, Theme.TEXT_MUTED, false);
         return new Rect(area.x(), area.y(), area.width(), area.height() - height);
+    }
+
+    static int captionHeight(DrawContext context){
+        return context.getText().lineHeight() + 1;
+    }
+
+    /**
+     * Whether the area has room for a caption. When too low for both, the picture matters more.
+     */
+    static boolean hasCaption(DrawContext context, Rect area){
+        return area.height() >= captionHeight(context) * 4;
     }
 
     static void centered(DrawContext context, Rect area, Message message){

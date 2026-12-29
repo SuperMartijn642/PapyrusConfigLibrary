@@ -404,6 +404,21 @@ public class EditSessionTest extends CoreTestBase {
     }
 
     @Test
+    public void codeDescriptionsBeatTranslations(){
+        ConfigBuilder builder = Papyrus.builder("testmod", ConfigSide.COMMON);
+        ConfigValue<Integer> capacity = builder.intValue("capacity").defaultValue(200).live();
+        ConfigValue<Integer> usage = builder.intValue("usage").defaultValue(40).live()
+            .description((value, values) -> Message.literal(value + " of " + values.get(capacity)));
+        builder.build();
+        TranslationScreenPlatform screenPlatform = new TranslationScreenPlatform();
+        screenPlatform.translations.put("config.testmod.usage.tooltip", "Translated");
+        EditSession session = EditSession.create("testmod", WorldState.NONE, screenPlatform);
+        assertEquals("40 of 200", edit(session, usage).getDescription().getText());
+        edit(session, capacity).setValue(500);
+        assertEquals("40 of 500", edit(session, usage).getDescription().getText());
+    }
+
+    @Test
     public void editorGroupsMergeSteps(){
         this.buildAll();
         EditSession session = EditSession.create("testmod", WorldState.NONE, null);
