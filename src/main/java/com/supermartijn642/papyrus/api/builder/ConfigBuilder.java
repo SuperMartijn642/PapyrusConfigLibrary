@@ -87,6 +87,12 @@ public interface ConfigBuilder {
      */
     BasicValueBuilder<IntRange> intRangeValue(String key, int lowest, int highest);
 
+    /**
+     * A range with a default inside it, such as how far players can set a radius and where it starts. The ends are each
+     * between {@code lowest} and {@code highest}.
+     */
+    IntRangeWithDefaultBuilder intRangeWithDefaultValue(String key, int lowest, int highest);
+
     BasicValueBuilder<DoubleRange> doubleRangeValue(String key, double lowest, double highest);
 
     /**
