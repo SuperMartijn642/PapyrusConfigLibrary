@@ -11,8 +11,8 @@ import java.util.List;
 
 /**
  * Keyboard focus within one layer: Tab and Shift+Tab walk the focusable visible widgets in tree order, arrow keys move
- * within the nearest container whose {@link Widget#getArrowNavigation()} isn't NONE (GRID by widget positions). Pure
- * logic over the widget tree, tested without the game.
+ * within the nearest container whose {@link Widget#getArrowNavigation()} isn't NONE (GRID by widget positions). A
+ * widget that is a {@link FocusOrder} chooses another order. Pure logic over the widget tree, tested without the game.
  */
 public final class FocusManager {
 
@@ -68,11 +68,13 @@ public final class FocusManager {
     }
 
     /**
-     * The focusable visible widgets of the layer in tree order.
+     * The focusable visible widgets of the layer in the order Tab goes through them.
      */
     public List<Widget> getFocusOrder(){
         List<Widget> order = new ArrayList<>();
         collectFocusable(this.layer, order);
+        if(this.layer instanceof FocusOrder ordered)
+            ordered.arrangeFocus(order);
         return order;
     }
 
@@ -131,7 +133,7 @@ public final class FocusManager {
 
     private Widget findInLine(Widget container, Widget currentItem, int key){
         List<Widget> items = new ArrayList<>();
-        for(Widget child : container.getChildren()){
+        for(Widget child : focusChildren(container)){
             if(child.isVisible() && hasFocusable(child))
                 items.add(child);
         }
@@ -218,8 +220,17 @@ public final class FocusManager {
      * The chain from the layer down to the focused widget, for passing unused keys to the parents.
      */
     public List<Widget> getFocusPath(){
+        return getPath(this.layer, this.focus);
+    }
+
+    /**
+     * The chain from one widget down to another inside it, both included; empty when it isn't inside.
+     *
+     * @param target the widget to find, or null
+     */
+    public static List<Widget> getPath(Widget from, Widget target){
         List<Widget> path = new ArrayList<>();
-        if(this.focus != null && !findPath(this.layer, this.focus, path))
+        if(target != null && !findPath(from, target, path))
             path.clear();
         return path;
     }
@@ -259,8 +270,12 @@ public final class FocusManager {
             return;
         if(widget.isFocusable())
             result.add(widget);
-        for(Widget child : widget.getChildren())
+        for(Widget child : focusChildren(widget))
             collectFocusable(child, result);
+    }
+
+    private static List<? extends Widget> focusChildren(Widget widget){
+        return widget instanceof FocusOrder ordered ? ordered.getFocusChildren() : widget.getChildren();
     }
 
     private static boolean hasFocusable(Widget widget){
