@@ -16,7 +16,7 @@ public final class WidgetText {
     public static final Message USAGE_TOGGLE = Message.translatable("papyrus.widget.usage.toggle", "Press Enter to switch");
     public static final Message USAGE_CHECKBOX = Message.translatable("papyrus.widget.usage.checkbox", "Press Space to check or uncheck");
     public static final Message USAGE_CYCLE = Message.translatable("papyrus.widget.usage.cycle",
-        "Press Enter for the next option or Shift and Enter for the previous one");
+        "Press Enter to show all options, or use Left and Right to change the option");
     public static final Message USAGE_SLIDER = Message.translatable("papyrus.widget.usage.slider",
         "Use Left and Right to change the value, Page Up and Page Down for larger steps");
     public static final Message USAGE_SEGMENTED = Message.translatable("papyrus.widget.usage.segmented",
