@@ -109,6 +109,14 @@ final class ColourPopup extends ContainerWidget {
         this.hex.showValue(colour);
     }
 
+    /**
+     * Where the chip is on the screen, also in a list that is scrolled.
+     */
+    private Rect findAnchor(){
+        ScreenContext context = this.getContext();
+        return context == null ? this.anchor.getBounds() : context.getBoundsOnScreen(this.anchor);
+    }
+
     @Override
     public void relayout(){
         Rect screen = this.getBounds();
@@ -119,7 +127,7 @@ final class ColourPopup extends ContainerWidget {
         int textColoursHeight = this.textColours == null ? 0 : this.textColours.getPreferredHeight(WIDTH - 2 * PADDING) + GAP;
         int height = PADDING * 2 + this.palette.getPreferredHeight(WIDTH - 2 * PADDING) + GAP + textColoursHeight + HueBar.HEIGHT + GAP
             + sliderCount * Theme.BUTTON_HEIGHT + (sliderCount - 1) * SLIDER_GAP + GAP + Theme.BUTTON_HEIGHT;
-        this.anchorBounds = this.anchor.getBounds();
+        this.anchorBounds = this.findAnchor();
         int x = Math.max(screen.x() + SCREEN_MARGIN, Math.min(screen.right() - WIDTH - SCREEN_MARGIN, this.anchorBounds.right() - WIDTH));
         // Below the chip, else above it, else as low as the screen allows
         int y = this.anchorBounds.bottom() + ANCHOR_GAP;
@@ -193,7 +201,7 @@ final class ColourPopup extends ContainerWidget {
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY){
-        if(!this.anchor.getBounds().equals(this.anchorBounds))
+        if(!this.findAnchor().equals(this.anchorBounds))
             this.relayout();
         ScreenContext screen = this.getContext();
         if(!this.focusPlaced && screen != null){

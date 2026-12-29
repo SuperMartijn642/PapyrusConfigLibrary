@@ -46,6 +46,9 @@ final class ChipLayout implements Layout {
 
     @Override
     public void arrange(List<? extends Widget> children, Rect area){
+        // While the editor is being filled
+        if(children.size() < 3)
+            return;
         Widget control = children.get(0), chip = children.get(2);
         int chipWidth = Math.min(area.width(), chip.getPreferredWidth()), chipHeight = chip.getPreferredHeight(chipWidth);
         Rect controlArea;
