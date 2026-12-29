@@ -1,8 +1,10 @@
 package com.supermartijn642.papyrus.api.screen;
 
 import com.supermartijn642.papyrus.api.Message;
+import com.supermartijn642.papyrus.core.ItemIcons;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
@@ -58,9 +60,63 @@ public interface DrawContext {
     void item(ItemStack stack, int x, int y);
 
     /**
+     * An item icon at any size, as sharp as at its own size. Use this rather than {@link #scale} around
+     * {@link #item(ItemStack, int, int)}, which stretches the small picture. Follows {@link #pushAlpha} too.
+     */
+    default void item(ItemStack stack, int x, int y, int size){
+        this.pushTransform();
+        this.translate(x, y);
+        this.scale(size / 16f, size / 16f);
+        this.item(stack, 0, 0);
+        this.popTransform();
+    }
+
+    /**
+     * An item icon as large as fits in the area, in its middle, like {@link #item(ItemStack, int, int, int)}.
+     */
+    default void item(ItemStack stack, Rect area){
+        int size = Math.min(area.width(), area.height());
+        this.item(stack, area.x() + (area.width() - size) / 2, area.y() + (area.height() - size) / 2, size);
+    }
+
+    /**
+     * The icon of the item at any size, also on the title screen without a world, where a mod can't make a stack of it
+     * itself on every Minecraft version. For a block, give the block's item.
+     */
+    default void item(Item item, int x, int y, int size){
+        this.item(ItemIcons.of(item), x, y, size);
+    }
+
+    /**
+     * Like {@link #item(Item, int, int, int)} for the item with this id. Draws nothing when there is no such item, so
+     * the icon of another mod's item can be asked for without depending on that mod.
+     */
+    default void item(ResourceLocation item, int x, int y, int size){
+        this.item(ItemIcons.of(item), x, y, size);
+    }
+
+    /**
      * The stack count and durability bar over an item icon.
      */
     void itemDecorations(ItemStack stack, int x, int y);
+
+    /**
+     * A texture of a block, stretched to the rectangle, such as {@code minecraft:block/lava_still} or
+     * {@code minecraft:block/nether_portal}. Animated textures move like in the world; with animations reduced or off
+     * they stand still on their first frame.
+     *
+     * @param texture the texture's name in the block atlas
+     */
+    default void blockTexture(ResourceLocation texture, int x, int y, int width, int height){
+        this.blockTexture(texture, x, y, width, height, 0xFFFFFFFF);
+    }
+
+    /**
+     * Like {@link #blockTexture(ResourceLocation, int, int, int, int)}, multiplied by a colour: for tinted textures such as
+     * water, or to fade or darken it.
+     */
+    default void blockTexture(ResourceLocation texture, int x, int y, int width, int height, int colour){
+    }
 
     /**
      * A model of the entity, scaled to fit the area. Follows moves and scaling, but not rotation and alpha.
@@ -90,9 +146,25 @@ public interface DrawContext {
     void texture(ResourceLocation texture, int x, int y, int width, int height, float u, float v, int partWidth, int partHeight, int textureWidth, int textureHeight);
 
     /**
+     * Like {@link #texture(ResourceLocation, int, int, int, int, float, float, int, int, int, int)}, multiplied by a colour:
+     * white leaves the texture as it is, a lower alpha fades it.
+     */
+    default void texture(ResourceLocation texture, int x, int y, int width, int height, float u, float v, int partWidth, int partHeight,
+                         int textureWidth, int textureHeight, int colour){
+        this.texture(texture, x, y, width, height, u, v, partWidth, partHeight, textureWidth, textureHeight);
+    }
+
+    /**
      * Limits drawing to the rectangle, within the current clip, until {@link #popClip()}.
      */
     void pushClip(Rect area);
+
+    /**
+     * Like {@link #pushClip(Rect)}, without making a rectangle first.
+     */
+    default void pushClip(int x, int y, int width, int height){
+        this.pushClip(new Rect(x, y, width, height));
+    }
 
     void popClip();
 

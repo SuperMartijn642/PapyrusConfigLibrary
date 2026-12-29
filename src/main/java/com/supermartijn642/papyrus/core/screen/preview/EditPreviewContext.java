@@ -1,8 +1,11 @@
 package com.supermartijn642.papyrus.core.screen.preview;
 
+import com.supermartijn642.papyrus.api.ConfigValue;
 import com.supermartijn642.papyrus.api.screen.preview.ValuePreviewContext;
 import com.supermartijn642.papyrus.api.type.ValueType;
 import com.supermartijn642.papyrus.core.screen.model.ValueEdit;
+
+import java.util.function.Supplier;
 
 /**
  * What the preview of a value can read.
@@ -11,8 +14,8 @@ public final class EditPreviewContext<T> extends SessionPreviewContext implement
 
     private final ValueEdit<T> edit;
 
-    public EditPreviewContext(ValueEdit<T> edit){
-        super(edit.getSession());
+    public EditPreviewContext(ValueEdit<T> edit, Supplier<ConfigValue<?>> selected){
+        super(edit.getSession(), selected);
         this.edit = edit;
     }
 
