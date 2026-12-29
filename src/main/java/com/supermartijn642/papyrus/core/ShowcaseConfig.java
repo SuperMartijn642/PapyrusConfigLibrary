@@ -243,6 +243,20 @@ public final class ShowcaseConfig {
             .condition(Condition.not(Condition.value(usePower)));
         builder.pop();
 
+        builder.push("loot").comment("A table with short controls.").icon(() -> Items.CHEST).table();
+        lootDrop(builder, "zombie", new IntRange(0, 2));
+        lootDrop(builder, "cave_spider", new IntRange(1, 4));
+        lootDrop(builder, "wandering_trader", new IntRange(2, 8));
+        builder.pop();
+
+        builder.push("automation_and_item_transport").comment("A section and a setting with long names.").icon(() -> Items.HOPPER);
+        builder.intValue("maximumItemsMovedPerTickBetweenContainers")
+            .comment("How many items are moved each tick between two containers, for every pipe which connects them.")
+            .range(1, 64)
+            .defaultValue(8)
+            .live();
+        builder.pop();
+
         builder.build();
     }
 
@@ -254,6 +268,13 @@ public final class ShowcaseConfig {
         builder.intValue("capacity").comment("How much energy the machine stores.").range(0, 1000000).defaultValue(capacity).live();
         builder.intValue("transfer").comment("How much energy the machine takes per tick.").range(0, 10000).defaultValue(transfer).live();
         builder.doubleValue("speed").comment("How fast the machine works.").range(0.1, 10).defaultValue(speed).live();
+        builder.pop();
+    }
+
+    private static void lootDrop(ConfigBuilder builder, String mob, IntRange amount){
+        builder.push(mob);
+        builder.booleanValue("drops").comment("Whether the mob drops anything.").defaultValue(true).live();
+        builder.intRangeValue("amount", 0, 64).comment("How many items the mob drops.").defaultValue(amount).live();
         builder.pop();
     }
 

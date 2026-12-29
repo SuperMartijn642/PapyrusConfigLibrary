@@ -38,20 +38,49 @@ public final class Tooltips {
     private Tooltips(){
     }
 
-    public static void draw(DrawContext context, List<Message> lines, Place place){
+    /**
+     * The area to give {@link DrawContext#tooltip(List, Rect)} for a tooltip that doesn't cover the row: right of it, or
+     * above it where that fits and else below it.
+     *
+     * @param left where a tooltip above or below the row starts
+     */
+    public static Rect clearOf(DrawContext context, List<Message> lines, Rect row, int left, boolean beside){
+        if(beside)
+            // Its top then is level with the row's
+            return new Rect(row.right() + 3, row.y() - 3, 0, 0);
+        boolean fitsAbove = row.y() - 3 - height(wrap(context, lines, new int[1]).size()) >= SCREEN_MARGIN;
+        // An area that reaches past the screen's bottom has no room below it
+        return new Rect(left, row.y(), 0, fitsAbove ? context.getScreenHeight() : row.height());
+    }
+
+    /**
+     * @param firstCount set to the number of lines the first message takes
+     */
+    private static List<String> wrap(DrawContext context, List<Message> lines, int[] firstCount){
         TextMetrics text = context.getText();
         int maxWidth = Math.max(20, Math.min(MAX_WIDTH, context.getScreenWidth() - (SCREEN_MARGIN + PADDING) * 2));
         List<String> wrapped = new ArrayList<>();
-        int firstCount = 0, width = 0;
         for(int i = 0; i < lines.size(); i++){
             wrapped.addAll(text.wrap(text.translate(lines.get(i)), maxWidth));
             if(i == 0)
-                firstCount = wrapped.size();
+                firstCount[0] = wrapped.size();
         }
+        return wrapped;
+    }
+
+    private static int height(int lines){
+        return lines * LINE_HEIGHT - 2 + PADDING * 2;
+    }
+
+    public static void draw(DrawContext context, List<Message> lines, Place place){
+        TextMetrics text = context.getText();
+        int[] firstCount = new int[1];
+        List<String> wrapped = wrap(context, lines, firstCount);
+        int width = 0;
         for(String line : wrapped)
             width = Math.max(width, text.width(line));
         width += PADDING * 2;
-        int height = wrapped.size() * LINE_HEIGHT - 2 + PADDING * 2;
+        int height = height(wrapped.size());
 
         int top = place.below();
         if(top + height > context.getScreenHeight() - SCREEN_MARGIN)
@@ -62,6 +91,6 @@ public final class Tooltips {
         Shapes.shadow(context, area, Theme.RADIUS, 4, 0.1f);
         Shapes.round(context, area, Theme.RADIUS, Theme.BUBBLE);
         for(int i = 0; i < wrapped.size(); i++)
-            context.text(wrapped.get(i), left + PADDING, top + PADDING + i * LINE_HEIGHT, i < firstCount ? Theme.TEXT : Theme.TEXT_MUTED, false);
+            context.text(wrapped.get(i), left + PADDING, top + PADDING + i * LINE_HEIGHT, i < firstCount[0] ? Theme.TEXT : Theme.TEXT_MUTED, false);
     }
 }
