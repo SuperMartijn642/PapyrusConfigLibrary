@@ -2,14 +2,19 @@ package com.supermartijn642.papyrus.client;
 
 import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.screen.AnimationClock;
+import com.supermartijn642.papyrus.api.screen.AnimationMode;
 import com.supermartijn642.papyrus.api.screen.DrawContext;
 import com.supermartijn642.papyrus.api.screen.Rect;
 import com.supermartijn642.papyrus.api.screen.TextMetrics;
 import com.supermartijn642.papyrus.core.Messages;
 import com.supermartijn642.papyrus.core.screen.widget.Icons;
 import com.supermartijn642.papyrus.core.screen.widget.Tooltips;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.data.AtlasIds;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
@@ -24,9 +29,12 @@ import java.util.List;
  * Draws through the game's {@link GuiGraphicsExtractor}: the 1.21.6+ GUI with its 2D pose stack, render pipelines and
  * deferred tooltips. Alpha is applied by multiplying colours; clips nest through the graphics' scissor stack.
  * <p>
- * Items are drawn by the game without a colour, so {@link #pushAlpha(float)} does not fade them.
+ * The game draws items without a colour and at one size, so larger and faded items are drawn into textures of their
+ * own by {@link ItemPictureRenderer}.
  */
 public final class GuiGraphicsDrawContext implements DrawContext {
+
+    private static final int ITEM_SIZE = 16;
 
     private final GuiGraphicsExtractor graphics;
     private final FontTextMetrics text;
@@ -35,6 +43,10 @@ public final class GuiGraphicsDrawContext implements DrawContext {
     private float alpha = 1;
     private List<Message> tooltip = List.of();
     private Tooltips.Place tooltipPlace;
+    /**
+     * How many items this frame drew into textures of their own.
+     */
+    private int itemPictures;
 
     public GuiGraphicsDrawContext(GuiGraphicsExtractor graphics, FontTextMetrics text, AnimationClock clock){
         this.graphics = graphics;
@@ -143,12 +155,61 @@ public final class GuiGraphicsDrawContext implements DrawContext {
 
     @Override
     public void item(ItemStack stack, int x, int y){
-        this.graphics.item(stack, x, y);
+        this.item(stack, x, y, ITEM_SIZE);
+    }
+
+    @Override
+    public void item(ItemStack stack, int x, int y, int size){
+        if(stack.isEmpty() || size <= 0 || this.alpha <= 0)
+            return;
+        // The game's own item pictures are exact at their own size and cheaper; small animations of a button are too
+        boolean own = size == ITEM_SIZE && this.alpha >= 1 && Math.abs(this.graphics.pose().m00() - 1) <= 0.1f;
+        if(!own && ItemPictureRenderer.draw(this.graphics, stack, x, y, size, this.alpha, this.itemPictures)){
+            this.itemPictures++;
+            return;
+        }
+        this.graphics.pose().pushMatrix();
+        this.graphics.pose().translate(x, y);
+        this.graphics.pose().scale(size / (float)ITEM_SIZE, size / (float)ITEM_SIZE);
+        this.graphics.item(stack, 0, 0);
+        this.graphics.pose().popMatrix();
     }
 
     @Override
     public void itemDecorations(ItemStack stack, int x, int y){
-        this.graphics.itemDecorations(this.text.getFont(), stack, x, y);
+        if(this.alpha >= 1){
+            this.graphics.itemDecorations(this.text.getFont(), stack, x, y);
+            return;
+        }
+        // The game draws these without a colour
+        if(stack.isEmpty())
+            return;
+        if(stack.isBarVisible()){
+            this.fill(x + 2, y + 13, 13, 2, 0xFF000000);
+            this.fill(x + 2, y + 13, stack.getBarWidth(), 1, 0xFF000000 | stack.getBarColor());
+        }
+        if(stack.getCount() != 1){
+            String count = String.valueOf(stack.getCount());
+            this.text(count, x + 17 - this.text.getFont().width(count), y + 9, 0xFFFFFFFF, true);
+        }
+    }
+
+    @Override
+    public void blockTexture(Identifier sprite, int x, int y, int width, int height, int colour){
+        if(width <= 0 || height <= 0)
+            return;
+        TextureAtlasSprite texture = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getSprite(sprite);
+        SpriteContents contents = texture.contents();
+        if(!contents.isAnimated() || this.clock.getMode() == AnimationMode.ON){
+            this.graphics.blitSprite(RenderPipelines.GUI_TEXTURED, texture, x, y, width, height, this.withAlpha(colour));
+            return;
+        }
+        // The atlas moves along with the game, so a still picture comes from the first frame of the texture's file
+        Identifier file = contents.name().withPath(path -> "textures/" + path + ".png");
+        this.texture(
+            file, x, y, width, height, 0, 0, contents.width(), contents.height(),
+            contents.getOriginalImage().getWidth(), contents.getOriginalImage().getHeight(), colour
+        );
     }
 
     @Override
@@ -172,9 +233,15 @@ public final class GuiGraphicsDrawContext implements DrawContext {
     @Override
     public void texture(Identifier texture, int x, int y, int width, int height, float u, float v, int partWidth, int partHeight,
                         int textureWidth, int textureHeight){
+        this.texture(texture, x, y, width, height, u, v, partWidth, partHeight, textureWidth, textureHeight, 0xFFFFFFFF);
+    }
+
+    @Override
+    public void texture(Identifier texture, int x, int y, int width, int height, float u, float v, int partWidth, int partHeight,
+                        int textureWidth, int textureHeight, int colour){
         this.graphics.blit(
             RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, width, height, partWidth, partHeight, textureWidth, textureHeight,
-            this.withAlpha(0xFFFFFFFF)
+            this.withAlpha(colour)
         );
     }
 

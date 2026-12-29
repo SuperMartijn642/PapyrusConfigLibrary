@@ -1,6 +1,7 @@
 package com.supermartijn642.papyrus.neoforge.client.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.supermartijn642.papyrus.client.ItemPictureRenderer;
 import com.supermartijn642.papyrus.client.PapyrusScreen;
 import com.supermartijn642.papyrus.core.PapyrusConfig;
 import com.supermartijn642.papyrus.core.screen.PapyrusScreens;
@@ -18,6 +19,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
@@ -60,9 +62,14 @@ public final class ScreenHooks {
         PapyrusScreens.setPlatform(new NeoForgeScreenPlatform());
         modEventBus.addListener(ScreenHooks::onRegisterKeyMappings);
         modEventBus.addListener(ScreenHooks::onLoadComplete);
+        modEventBus.addListener(ScreenHooks::onRegisterPictureRenderers);
         NeoForge.EVENT_BUS.addListener(ScreenHooks::onScreenInit);
         NeoForge.EVENT_BUS.addListener(ScreenHooks::onScreenOpening);
         NeoForge.EVENT_BUS.addListener(ScreenHooks::onClientTick);
+    }
+
+    private static void onRegisterPictureRenderers(RegisterPictureInPictureRenderersEvent event){
+        event.register(ItemPictureRenderer.State.class, ItemPictureRenderer::new);
     }
 
     private static void onRegisterKeyMappings(RegisterKeyMappingsEvent event){
