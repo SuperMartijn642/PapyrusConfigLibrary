@@ -9,6 +9,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -74,4 +75,27 @@ public interface Filter<T> {
      * Same as {@link #test(Holder)} for entries of the game's built-in registries (blocks, items and the like).
      */
     boolean test(T value);
+
+    /**
+     * Same as {@link #test(Holder)}, but empty instead of throwing when the answer depends on tags that aren't known,
+     * such as on the title screen. For previews.
+     */
+    default Optional<Boolean> tryTest(Holder<T> holder){
+        try{
+            return Optional.of(this.test(holder));
+        }catch(IllegalStateException e){
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Same as {@link #tryTest(Holder)} for entries of the game's built-in registries.
+     */
+    default Optional<Boolean> tryTest(T value){
+        try{
+            return Optional.of(this.test(value));
+        }catch(IllegalStateException e){
+            return Optional.empty();
+        }
+    }
 }

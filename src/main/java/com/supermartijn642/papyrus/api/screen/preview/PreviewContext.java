@@ -26,4 +26,20 @@ public interface PreviewContext extends Values {
      * Whether the player is in a world. Entities can only be drawn in one.
      */
     boolean isWorldLoaded();
+
+    /**
+     * Whether tags have their entries. Without that, on the title screen, a filter with tags can't be tested, see
+     * {@link com.supermartijn642.papyrus.api.value.Filter#tryTest(Object)}.
+     */
+    default boolean areTagsKnown(){
+        return this.isWorldLoaded();
+    }
+
+    /**
+     * The setting the player is on, or null when they are on none. A section's preview can use it to show what belongs
+     * to that setting.
+     */
+    default ConfigValue<?> getSelected(){
+        return null;
+    }
 }
