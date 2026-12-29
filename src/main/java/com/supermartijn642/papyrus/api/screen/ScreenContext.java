@@ -14,6 +14,12 @@ public interface ScreenContext {
      */
     Rect getScreenBounds();
 
+    /**
+     * Where the widget is on the screen right now. Its own bounds don't follow the scrolling of the lists it is in, so
+     * place a layer that belongs next to a widget with these. The widget's own bounds when it isn't on this screen.
+     */
+    Rect getBoundsOnScreen(Widget widget);
+
     String getClipboard();
 
     void setClipboard(String text);

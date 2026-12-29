@@ -17,6 +17,7 @@ public class ContainerWidget extends WidgetBase {
     private Layout layout;
     private ArrowNavigation arrowNavigation = ArrowNavigation.NONE;
     private Widget pressed;
+    private boolean arranged;
 
     public ContainerWidget(Layout layout){
         this.layout = Objects.requireNonNull(layout);
@@ -99,9 +100,13 @@ public class ContainerWidget extends WidgetBase {
     }
 
     /**
-     * Places the children again, after a child's size changed.
+     * Places the children again, after a child's size changed. Does nothing before this container has a place itself, so
+     * the layout isn't asked while the first children are still being added.
      */
     public void relayout(){
+        if(!this.arranged && this.getBounds().equals(Rect.EMPTY))
+            return;
+        this.arranged = true;
         this.layout.arrange(this.children, this.getBounds());
     }
 
