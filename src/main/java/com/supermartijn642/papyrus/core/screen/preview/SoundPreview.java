@@ -32,7 +32,7 @@ public final class SoundPreview extends ContainerWidget {
     private static final int MINIMUM_COLUMN = 70, MAXIMUM_COLUMN = 140;
     private static final int PADDING = 4;
     /**
-     * For sounds of which the length isn't known, in case the game doesn't say that they're done.
+     * Sounds of which the length isn't known, such as music, are stopped after this.
      */
     private static final long LONGEST_MILLIS = 30000;
     /**
@@ -148,9 +148,9 @@ public final class SoundPreview extends ContainerWidget {
             long elapsed = context.getClock().getMillis() - this.startMillis;
             if(this.playing != null){
                 int length = this.playing.getLength();
-                boolean done = length > 0 ? elapsed >= length || elapsed > STARTING_MILLIS && !this.playing.isPlaying()
-                    : elapsed >= LONGEST_MILLIS || elapsed > STARTING_MILLIS && !this.playing.isPlaying();
-                if(done)
+                if(length <= 0 && elapsed >= LONGEST_MILLIS)
+                    this.stop();
+                else if(length > 0 && elapsed >= length || elapsed > STARTING_MILLIS && !this.playing.isPlaying())
                     this.playing = null;
             }
 
