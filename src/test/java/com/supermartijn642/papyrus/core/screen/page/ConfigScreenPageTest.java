@@ -1,21 +1,27 @@
 package com.supermartijn642.papyrus.core.screen.page;
 
+import com.supermartijn642.papyrus.api.ConfigSide;
 import com.supermartijn642.papyrus.api.Message;
 import com.supermartijn642.papyrus.api.Papyrus;
+import com.supermartijn642.papyrus.api.builder.ConfigBuilder;
 import com.supermartijn642.papyrus.api.screen.CharInput;
 import com.supermartijn642.papyrus.api.screen.KeyInput;
 import com.supermartijn642.papyrus.api.screen.Keys;
 import com.supermartijn642.papyrus.api.screen.MouseInput;
 import com.supermartijn642.papyrus.api.screen.Narration;
+import com.supermartijn642.papyrus.api.screen.Rect;
 import com.supermartijn642.papyrus.api.screen.Widget;
 import com.supermartijn642.papyrus.core.ShowcaseTestBase;
 import com.supermartijn642.papyrus.core.screen.FakeDrawContext;
 import com.supermartijn642.papyrus.core.screen.FakeScreenPlatform;
+import com.supermartijn642.papyrus.core.screen.model.ConfigTab;
 import com.supermartijn642.papyrus.core.screen.root.ScreenRoot;
+import com.supermartijn642.papyrus.core.screen.widget.IconButton;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -76,6 +82,69 @@ public class ConfigScreenPageTest extends ShowcaseTestBase {
             }
         }, 0, 0);
         return title[0] == null ? "" : title[0].getText();
+    }
+
+    private static IconButton findButton(Widget parent, String name){
+        for(Widget child : parent.getChildren()){
+            IconButton button = child instanceof IconButton icon ? icon.getName().getText().equals(name) ? icon : null : findButton(child, name);
+            if(button != null)
+                return button;
+        }
+        return null;
+    }
+
+    private static void assertAdvancedButton(IconButton button, boolean enabled, boolean active, String tooltip){
+        assertEquals(enabled, button.isEnabled());
+        assertEquals(active, button.isActive());
+        assertEquals(List.of("Advanced", tooltip), button.getTooltip().stream().map(Message::getText).toList());
+    }
+
+    @Test
+    public void advancedIsGrayedOutWithoutAdvancedValues(){
+        ConfigBuilder client = Papyrus.builder("testmod", ConfigSide.CLIENT);
+        client.booleanValue("glow").defaultValue(true);
+        client.build();
+        int[] size = {640, 360};
+        ScreenRoot root = ConfigScreenPage.createRoot("testmod", this.screenPlatform);
+        root.init(size[0], size[1]);
+        this.render(root, size, 0, 0);
+        IconButton button = findButton(root.getBase(), "Advanced");
+        assertAdvancedButton(button, false, false, "This mod has no advanced values");
+        Rect bounds = button.getBounds();
+        root.mouseClicked(new MouseInput(bounds.x() + 2, bounds.y() + 2, 0, 0), false);
+        assertAdvancedButton(button, false, false, "This mod has no advanced values");
+        root.removed();
+    }
+
+    @Test
+    public void advancedIsOnlyAvailableOnTabsWithAdvancedValues(){
+        ConfigBuilder client = Papyrus.builder("testmod", ConfigSide.CLIENT);
+        client.booleanValue("glow").defaultValue(true);
+        client.booleanValue("debug").defaultValue(false).advanced();
+        client.build();
+        ConfigBuilder common = Papyrus.builder("testmod", ConfigSide.COMMON);
+        common.intValue("speed").defaultValue(3);
+        common.build();
+        int[] size = {640, 360};
+        ScreenRoot root = ConfigScreenPage.createRoot("testmod", this.screenPlatform);
+        root.init(size[0], size[1]);
+        ConfigScreenPage page = (ConfigScreenPage)root.getBase();
+        page.showTab(ConfigTab.CLIENT);
+        this.render(root, size, 0, 0);
+        IconButton button = findButton(page, "Advanced");
+        assertAdvancedButton(button, true, false, "Show advanced values");
+        Rect bounds = button.getBounds();
+        root.mouseClicked(new MouseInput(bounds.x() + 2, bounds.y() + 2, 0, 0), false);
+        assertAdvancedButton(button, true, true, "Show advanced values");
+
+        // It stays on for the tabs that have advanced values
+        page.showTab(ConfigTab.SERVER);
+        this.render(root, size, 0, 0);
+        assertAdvancedButton(button, false, false, "This tab has no advanced values");
+        page.showTab(ConfigTab.CLIENT);
+        this.render(root, size, 0, 0);
+        assertAdvancedButton(button, true, true, "Show advanced values");
+        root.removed();
     }
 
     @Test
