@@ -67,7 +67,7 @@ public class Button extends WidgetBase {
             this.activate();
     }
 
-    private void activate(){
+    protected void activate(){
         this.interaction.press(this);
         this.action.run();
     }
