@@ -57,8 +57,10 @@ import com.supermartijn642.papyrus.core.screen.widget.WidgetText;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -224,9 +226,8 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
         this.changedToggle.tint(Theme.BLUE).setActive(false);
         this.advancedToggle = new IconButton(Theme.ICON_ADVANCED, PageDialogs.text("advanced", "Advanced"),
             () -> this.setAdvanced(!this.advanced));
-        this.advancedToggle.setTooltip(PageDialogs.text("advanced", "Advanced"),
-            PageDialogs.text("advanced.tooltip", "Show advanced values"));
-        this.advancedToggle.tint(Theme.VIOLET).setActive(false);
+        this.advancedToggle.tint(Theme.VIOLET);
+        this.updateAdvancedToggle();
         this.closeButton = new IconButton(Theme.ICON_CLOSE, PageDialogs.text("close", "Close"), this::requestClose).spinOnHover();
         this.toolbar = new ContainerWidget(new ToolbarLayout());
         this.toolbar.add(this.menuButton);
@@ -338,7 +339,6 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
         this.query = other.query;
         this.searchField.setText(other.searchField.getText());
         this.advanced = other.advanced;
-        this.advancedToggle.setActive(other.advanced);
         this.changedOnly = other.changedOnly;
         this.changedToggle.setActive(other.changedOnly);
         this.previewsShown = other.previewsShown;
@@ -695,7 +695,7 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
 
     private void setAdvanced(boolean advanced){
         this.advanced = advanced;
-        this.advancedToggle.setActive(advanced);
+        this.updateAdvancedToggle();
         // Tables have columns for advanced values only with Advanced on
         for(TableRow table : this.tableRows.values()){
             table.forEachCell(this::releaseEditor);
@@ -710,6 +710,24 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
 
     private void showAdvanced(){
         this.setAdvanced(true);
+    }
+
+    /**
+     * Grays out the button for advanced values where it wouldn't do anything, and says why.
+     */
+    private void updateAdvancedToggle(){
+        boolean available = this.hasAdvanced(this.tab);
+        this.advancedToggle.setEnabled(available);
+        this.advancedToggle.setActive(available && this.advanced);
+        this.advancedToggle.setTooltip(PageDialogs.text("advanced", "Advanced"), available
+            ? PageDialogs.text("advanced.tooltip", "Show advanced values")
+            : this.tabs.stream().anyMatch(this::hasAdvanced)
+            ? PageDialogs.text("advanced.tooltip_none_in_tab", "This tab has no advanced values")
+            : PageDialogs.text("advanced.tooltip_none", "This mod has no advanced values"));
+    }
+
+    private boolean hasAdvanced(ConfigTab tab){
+        return this.countSettings(tab, true) > this.countSettings(tab, false);
     }
 
     private void updateChangedTooltip(){
@@ -856,7 +874,26 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
     private int getTableWidth(SectionNode section, int depth){
         // Editors are only made to ask what they need, once per table
         return this.tableWidths.computeIfAbsent(section,
-            table -> TableRow.requiredWidth(this.tree, table, depth, this.advanced, edit -> createTypedEditor(edit, true).getMinimumWidth()));
+            table -> TableRow.requiredWidth(this.tree, table, depth, this.advanced, edit -> this.measureEditor(edit, true)));
+    }
+
+    /**
+     * The least width of the value's editor. It's attached while it's asked, as editors of mods may need the screen for that.
+     */
+    private int measureEditor(ValueEdit<?> edit, boolean compact){
+        ValueEditor<?> editor = createTypedEditor(edit, compact);
+        ScreenContext context = this.getContext();
+        try{
+            if(context != null)
+                editor.attach(context);
+            return editor.getMinimumWidth();
+        }catch(RuntimeException e){
+            PapyrusCore.LOGGER.error("Failed to measure the editor of value '" + edit.getConfigValue().getPath() + "' of mod '" + edit.getConfigValue().getModid() + "'!", e);
+            return RowFlattener.TABLE_COLUMN_WIDTH;
+        }finally{
+            if(context != null)
+                editor.detach();
+        }
     }
 
     /**
@@ -864,7 +901,7 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
      */
     private boolean isCompactTable(SectionNode section, int depth){
         return this.getListWidth() < this.fullTableWidths.computeIfAbsent(section,
-            table -> TableRow.requiredWidth(this.tree, table, depth, this.advanced, edit -> createTypedEditor(edit, false).getMinimumWidth()));
+            table -> TableRow.requiredWidth(this.tree, table, depth, this.advanced, edit -> this.measureEditor(edit, false)));
     }
 
     private int getListWidth(){
@@ -1017,6 +1054,7 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
         this.dirty = false;
         if(this.geometry == null)
             return;
+        FocusedEditor focused = this.findFocusedEditor();
         this.showFollowedDefaults();
         if(this.indexStale){
             this.searchIndex.invalidate();
@@ -1065,6 +1103,7 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
 
         this.updateBadges(query);
         this.updateTabCounts();
+        this.updateAdvancedToggle();
         this.outline.update(tabRoot, this.advanced);
 
         List<SectionNode> previewSections = new ArrayList<>();
@@ -1099,6 +1138,17 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
             widgets.add(this.listEnd);
             for(SectionNode section : previewSections)
                 widgets.add(this.listPreviews.get(section));
+            // The value can have changed while its row or table wasn't in the list, such as in the row a small window has instead
+            Set<Widget> shown = Collections.newSetFromMap(new IdentityHashMap<>());
+            shown.addAll(this.listContent.getChildren());
+            for(Widget widget : widgets){
+                if(shown.contains(widget))
+                    continue;
+                if(widget instanceof ValueRow row)
+                    showValue(row.getEditor(), row.getEdit());
+                else if(widget instanceof TableRow table)
+                    table.forEachCell((edit, editor) -> showValue(editor, edit));
+            }
             // Rows that stay keep their focus, so typing or dragging in one can show and hide others
             this.listContent.setChildren(widgets);
         }
@@ -1117,7 +1167,71 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
         this.updateCards();
         this.listContent.relayout();
         this.listPanel.relayout();
+        if(focused != null)
+            this.restoreFocus(focused);
         this.updateControls();
+    }
+
+    /**
+     * The value whose editor in the list has the focus, with the focused widget's place among the editor's focusable ones.
+     */
+    private record FocusedEditor(ValueEdit<?> edit, Widget focus, int index) {
+    }
+
+    private FocusedEditor findFocusedEditor(){
+        Widget focus = this.getContext() == null ? null : this.getContext().getFocus();
+        if(focus == null)
+            return null;
+        for(Widget child : this.listContent.getChildren()){
+            ValueEdit<?> edit = child instanceof ValueRow row && row.contains(focus) ? row.getEdit()
+                : child instanceof TableRow table ? table.findEdit(focus) : null;
+            if(edit == null)
+                continue;
+            ValueEditor<?> editor = this.findEditor(edit);
+            return editor == null || !isInside(editor, focus) ? null : new FocusedEditor(edit, focus, focusIndex(editor, focus));
+        }
+        return null;
+    }
+
+    /**
+     * The value's editor in the list as it is now, in a row or in a cell of a table. Null when the value isn't shown.
+     */
+    private ValueEditor<?> findEditor(ValueEdit<?> edit){
+        for(Widget child : this.listContent.getChildren()){
+            if(child instanceof ValueRow row && row.getEdit() == edit)
+                return row.getEditor();
+            ValueEditor<?> editor = child instanceof TableRow table ? table.getEditor(edit) : null;
+            if(editor != null)
+                return editor;
+        }
+        return null;
+    }
+
+    /**
+     * Gives the focus back to the value's editor when it was replaced, such as when a table turned into rows.
+     */
+    private void restoreFocus(FocusedEditor focused){
+        Widget focus = this.getContext().getFocus();
+        if(focus != null && isInside(this, focus))
+            return;
+        ValueEditor<?> editor = this.findEditor(focused.edit());
+        if(editor != null)
+            focusEditor(this.getContext(), editor, focused.index());
+    }
+
+    /**
+     * The widget's place among the editor's focusable ones, 0 when it isn't one of them.
+     */
+    static int focusIndex(ValueEditor<?> editor, Widget focus){
+        return Math.max(0, new FocusManager(editor).getFocusOrder().indexOf(focus));
+    }
+
+    /**
+     * Focuses the editor's widget at the place, or its last one when it has fewer.
+     */
+    static void focusEditor(ScreenContext context, ValueEditor<?> editor, int index){
+        List<Widget> focusable = new FocusManager(editor).getFocusOrder();
+        context.setFocus(focusable.isEmpty() ? null : focusable.get(Math.min(index, focusable.size() - 1)));
     }
 
     /**
@@ -1315,11 +1429,14 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
     }
 
     private void scrollClearOfSaveBar(Widget focus){
-        if(!this.saveBar.isWanted())
-            return;
-        Rect area = focus.getBounds();
+        if(this.saveBar.isWanted())
+            this.scrollToWidget(focus);
+    }
+
+    private void scrollToWidget(Widget widget){
+        Rect area = widget.getBounds();
         int top = area.y() - this.listContent.getBounds().y();
-        this.listPanel.scrollTo(new Rect(0, top - 2, area.width(), area.height() + 4 + LIST_END));
+        this.listPanel.scrollTo(new Rect(0, top - 2, area.width(), area.height() + 4 + (this.saveBar.isWanted() ? LIST_END : 0)));
     }
 
     private void placeSaveBar(){
@@ -1518,6 +1635,10 @@ public class ConfigScreenPage extends WidgetBase implements FocusOrder, Narratio
         this.frame.setBounds(bounds);
         this.frame.relayout();
         this.refresh();
+        // Rows above the one that is being edited can take more lines in a smaller window
+        Widget focus = this.getContext() == null ? null : this.getContext().getFocus();
+        if(focus != null && isInside(this.listContent, focus))
+            this.scrollToWidget(focus);
     }
 
     @Override
