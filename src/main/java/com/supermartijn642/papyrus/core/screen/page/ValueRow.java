@@ -20,6 +20,7 @@ import com.supermartijn642.papyrus.core.screen.widget.IconButton;
 import com.supermartijn642.papyrus.core.screen.widget.Icons;
 import com.supermartijn642.papyrus.core.screen.widget.Shapes;
 import com.supermartijn642.papyrus.core.screen.widget.Theme;
+import com.supermartijn642.papyrus.core.screen.widget.TooltipAnchor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
@@ -31,7 +32,7 @@ import java.util.List;
  * panel the row is compact and only shows the name. Wide editors, and editors that don't fit in a narrow row, go below
  * the name.
  */
-final class ValueRow extends ContainerWidget implements CardRow {
+final class ValueRow extends ContainerWidget implements CardRow, TooltipAnchor {
 
     static final int INDENT = 10;
     /**
@@ -192,10 +193,15 @@ final class ValueRow extends ContainerWidget implements CardRow {
         int natural = this.editor.getPreferredWidth(), minimum = this.editor.getMinimumWidth();
         int editorWidth = Math.max(Math.min(natural, width * 55 / 100), Math.min(minimum, full - slots - 40));
         editorWidth = Math.max(0, Math.min(editorWidth, full));
-        boolean below = this.editor.isWide() || width < STACK_WIDTH && full - editorWidth - slots - Theme.GAP < LEAST_NAME_WIDTH;
+        // The name gets the width it needs first, the editor goes below when it doesn't fit beside that
+        int nameNeed = text.width(text.translate(this.edit.getName())) + this.possibleIcons() * (ICON_SIZE + 3);
+        boolean below = this.editor.isWide() || width < STACK_WIDTH && full - editorWidth - slots - Theme.GAP < LEAST_NAME_WIDTH
+            || nameNeed > full - editorWidth - slots - 2;
         if(below)
             editorWidth = this.editor.isWide() ? full : Math.min(Math.max(natural, minimum), full);
         int nameWidth = Math.max(0, (below ? right : right - editorWidth) - slots - 2 - textX);
+        int leastHeight = compact ? COMPACT_HEIGHT : Theme.ROW_HEIGHT;
+        int editorHeight = Math.max(0, this.editor.getPreferredHeight(editorWidth));
 
         List<Line> lines = new ArrayList<>();
         int wrapWidth = Math.max(20, below ? full : nameWidth);
@@ -203,18 +209,21 @@ final class ValueRow extends ContainerWidget implements CardRow {
             wrap(text, problem, wrapWidth, Theme.TEXT_INVALID, 0, lines);
         if(!compact){
             Message description = this.edit.getDescription();
-            if(description != null)
-                wrapDescription(text, description, wrapWidth, lines);
+            if(description != null){
+                // How many lines from here start beside the editor, those after it can use the whole row
+                int editorBottom = Math.max(3, 6 + lineHeight / 2 - editorHeight / 2) + editorHeight;
+                int firstTop = 6 + lineHeight + 2 + lines.size() * lineHeight;
+                int beside = below ? 0 : Math.max(0, (editorBottom - firstTop + lineHeight) / lineHeight);
+                wrapDescription(text, text.translate(description), wrapWidth, Math.max(wrapWidth, full), beside, lines);
+            }
             Message reason = this.page.getInactiveReason(this.edit);
             if(reason != null)
                 wrap(text, reason, wrapWidth, Theme.TEXT_CHANGED, 0, lines);
         }
 
-        int leastHeight = compact ? COMPACT_HEIGHT : Theme.ROW_HEIGHT;
         int nameY = compact || lines.isEmpty() && !below ? (leastHeight - lineHeight + 1) / 2 : 6;
         int linesY = nameY + lineHeight + 2;
         int textBottom = lines.isEmpty() ? nameY + lineHeight : linesY + lines.size() * lineHeight;
-        int editorHeight = Math.max(0, this.editor.getPreferredHeight(editorWidth));
         int editorY, height;
         if(below){
             editorY = textBottom + (lines.isEmpty() ? 4 : 3);
@@ -234,14 +243,62 @@ final class ValueRow extends ContainerWidget implements CardRow {
             lines.add(new Line(line, colour, dimming));
     }
 
-    private static void wrapDescription(TextMetrics text, Message description, int width, List<Line> lines){
-        List<String> wrapped = text.wrap(text.translate(description), width);
-        for(int i = 0; i < Math.min(DESCRIPTION_LINES, wrapped.size()); i++){
-            String line = wrapped.get(i);
-            if(i == DESCRIPTION_LINES - 1 && wrapped.size() > DESCRIPTION_LINES)
-                line = text.shorten(line + " " + wrapped.get(i + 1), width);
-            lines.add(new Line(line, Theme.TEXT_MUTED, 0.4f));
+    /**
+     * Adds the description's lines. One that fits beside the editor in {@link #DESCRIPTION_LINES} lines stays there, a
+     * longer one continues over the whole row below the editor, and only one that's still too long is cut.
+     *
+     * @param narrow the width beside the editor
+     * @param full   the width of the row
+     * @param beside how many of the lines start beside the editor
+     */
+    static List<String> descriptionLines(TextMetrics text, String description, int narrow, int full, int beside){
+        List<String> wrapped = text.wrap(description, narrow);
+        if(wrapped.size() <= DESCRIPTION_LINES)
+            return wrapped;
+        List<String> result = new ArrayList<>();
+        int width = narrow;
+        if(full > narrow && beside < DESCRIPTION_LINES){
+            // Find where the lines beside the editor end, to wrap the rest again
+            int end = 0;
+            for(int i = 0; i < beside; i++){
+                String line = wrapped.get(i);
+                result.add(line);
+                end = Math.max(end, description.indexOf(line, end)) + line.length();
+            }
+            wrapped = text.wrap(description.substring(Math.min(end, description.length())).stripLeading(), full);
+            width = full;
         }
+        // A few more lines than beside the editor, so that usual descriptions are whole
+        int most = DESCRIPTION_LINES + 1 - result.size();
+        for(int i = 0; i < Math.min(most, wrapped.size()); i++){
+            String line = wrapped.get(i);
+            if(i == most - 1 && wrapped.size() > most)
+                line = text.shorten(line + " " + wrapped.get(i + 1), width);
+            result.add(line);
+        }
+        return result;
+    }
+
+    private static void wrapDescription(TextMetrics text, String description, int narrow, int full, int beside, List<Line> lines){
+        for(String line : descriptionLines(text, description, narrow, full, beside))
+            lines.add(new Line(line, Theme.TEXT_MUTED, 0.4f));
+    }
+
+    /**
+     * The most icons the name can have after it, so that editing the value doesn't move the editor.
+     */
+    private int possibleIcons(){
+        int icons = RowText.isMarkedForAllWorlds(this.edit) ? 1 : 0;
+        ApplyTiming timing = this.edit.getConfigValue().getTiming();
+        if(this.edit.isRemote() ? timing != ApplyTiming.LIVE : timing == ApplyTiming.GAME_RESTART || timing == ApplyTiming.REJOIN && this.edit.isWorldLoaded())
+            icons++;
+        Editability editability = this.edit.getEditability();
+        if(editability == Editability.LOCKED || editability == Editability.REMOTE)
+            icons++;
+        // The "This world" label's icon, for names too long for the label
+        if(this.edit.isSetForWorld() && !this.edit.getSession().isSavedPerWorld())
+            icons++;
+        return icons;
     }
 
     private void arrange(Rect bounds){
@@ -403,6 +460,11 @@ final class ValueRow extends ContainerWidget implements CardRow {
         else if(editability == Editability.REMOTE)
             icons.add(new Icon(Theme.ICON_LOCK, Theme.CORAL, RowText.setByServer(this.edit)));
         return icons;
+    }
+
+    @Override
+    public Rect getTooltipAnchor(double x, double y){
+        return this.getBounds();
     }
 
     @Override

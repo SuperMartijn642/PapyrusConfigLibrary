@@ -292,6 +292,21 @@ public class RowFlattenerTest {
     }
 
     @Test
+    public void tablesFallBackToRowsWhenTheirEditorsDontFit(){
+        Section root = tableSample();
+        Section ores = root.children.get(0);
+        RowFlattener.Options<Section,Value> options = new RowFlattener.Options<Section,Value>().layout(true, 400);
+        assertTrue(RowFlattener.showsAsTable(TREE, ores, options.tableWidth((section, depth) -> 400)));
+        assertFalse(RowFlattener.showsAsTable(TREE, ores, options.tableWidth((section, depth) -> 401)));
+    }
+
+    @Test
+    public void countsTheValuesOfASection(){
+        assertEquals(3, RowFlattener.countValues(TREE, sample(), false));
+        assertEquals(5, RowFlattener.countValues(TREE, sample(), true));
+    }
+
+    @Test
     public void serverOnlyGroupComesLastAndCollapsed(){
         Section root = new Section("root");
         root.value("a");
